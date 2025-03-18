@@ -1,7 +1,0 @@
--- AlterTable
-ALTER TABLE "User" ADD COLUMN     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-ADD COLUMN     "is_active" BOOLEAN NOT NULL DEFAULT true,
-ADD COLUMN     "is_verified" BOOLEAN NOT NULL DEFAULT false,
-ADD COLUMN     "otpCreatedAt" TIMESTAMP(3),
-ADD COLUMN     "otpRetryCount" INTEGER NOT NULL DEFAULT 0,
-ADD COLUMN     "verificationCode" TEXT;

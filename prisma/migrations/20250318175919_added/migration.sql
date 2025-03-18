@@ -2,6 +2,9 @@
 CREATE TYPE "PetCategoryEnum" AS ENUM ('FOOD', 'TOYS', 'ACCESSORIES', 'GROOMING', 'HEALTHCARE', 'BEDDING', 'TRAINING');
 
 -- CreateEnum
+CREATE TYPE "ProductStatusEnum" AS ENUM ('AVAILABLE', 'SOLD', 'OUT_OF_STOCK');
+
+-- CreateEnum
 CREATE TYPE "OrderStatusEnum" AS ENUM ('PENDING', 'ACCEPTED', 'IN_TRANSIT', 'DELIVERED');
 
 -- CreateEnum
@@ -14,9 +17,14 @@ CREATE TABLE "User" (
     "last_name" TEXT NOT NULL,
     "phone_number" TEXT NOT NULL,
     "email" TEXT NOT NULL,
-    "password_hash" TEXT NOT NULL,
+    "password" TEXT NOT NULL,
     "reset_token" TEXT,
-    "reset_token_expiry" TIMESTAMP(3),
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_verified" BOOLEAN NOT NULL DEFAULT false,
+    "verificationCode" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "otpCreatedAt" TIMESTAMP(3),
+    "otpRetryCount" INTEGER NOT NULL DEFAULT 0,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "User_pkey" PRIMARY KEY ("id")
@@ -27,6 +35,7 @@ CREATE TABLE "Product" (
     "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "description" TEXT,
+    "product_status" "ProductStatusEnum" NOT NULL DEFAULT 'AVAILABLE',
     "price" DOUBLE PRECISION NOT NULL,
     "quantity" INTEGER NOT NULL DEFAULT 0,
     "category" "PetCategoryEnum" NOT NULL,
