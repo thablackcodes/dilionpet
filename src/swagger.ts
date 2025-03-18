@@ -8,13 +8,13 @@ const options: swaggerJsdoc.Options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'Navo Cargo API',
+      title: 'Dilion Pet API',
       version: '1.0.0',
-      description: 'API for Navo Cargo API',
+      description: 'API for DiLion Pet API',
     },
     servers: [
       {
-        url: 'https://navo-api.onrender.com',
+        url: 'https://dilionpet.onrender.com',
         description: 'Prod development server',
       },
       {
