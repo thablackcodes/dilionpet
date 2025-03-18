@@ -3,7 +3,7 @@ import { Asyncly, ApiError } from '../../middlewares';
 import { logger } from '../../config';
 import httpStatus from 'http-status';
 import { authValidation } from './user.validation';
-import { ExtendedUser, ITokenPayload,SetTransactionPin} from './user.interface';
+import { ExtendedUser, ITokenPayload } from './user.interface';
 import { Request, Response } from 'express';
 import {
   hashPassword,
