@@ -152,7 +152,7 @@ const getOrderById = Asyncly(async (req: Request, res: Response) => {
  const getOrders = Asyncly(async (req: Request, res: Response) => {
     try {
       const page = parseInt(req.query.page as string) || 1;
-      const perPage = parseInt(req.query.per_page as string) || 10;
+      const perPage = parseInt(req.query.per_page as string) || 20;
       const status = req.query.status as string | undefined;
       const userId = req.query.user_id as string | undefined;
   
