@@ -18,7 +18,6 @@ const getUserProfile = Asyncly(async (req:Request, res:Response) => {
       last_name: true,
       email: true,
       is_active: true,
-      is_verified: true,
     },
   });
   if (!user) {

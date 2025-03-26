@@ -68,7 +68,7 @@ export const requireAuth = async (
     return next();
   } catch (error) {
     logger.error('Authentication failed', error);
-    // res.status(httpStatus.BAD_REQUEST).send('Please authenticate');
+    res.status(httpStatus.BAD_REQUEST).send('Please authenticate');
     return next(error);
   }
 };

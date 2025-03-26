@@ -52,12 +52,8 @@ model User {
   password      String
   reset_token         String?
   is_active          Boolean              @default(true)
-  is_verified        Boolean              @default(false)
-  verificationCode   String?
   createdAt          DateTime             @default(now())
-  otpCreatedAt       DateTime?
-  otpRetryCount      Int                  @default(0)
-  created_at          DateTime  @default(now())
+
   orders              Order[]
 }
 
