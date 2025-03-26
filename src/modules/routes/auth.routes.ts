@@ -67,11 +67,11 @@ authRoutes.post(
  *       400:
  *         $ref: '#/components/schemas/ErrorResponse'
  */
-authRoutes.post(
-  '/verify-account',
-  validate(authValidation.verifySchema),
-  authController.verifyAccount
-);
+// authRoutes.post(
+//   '/verify-account',
+//   validate(authValidation.verifySchema),
+//   authController.verifyAccount
+// );
 
 
 /**
@@ -149,11 +149,11 @@ authRoutes.post(
  *       400:
  *         $ref: '#/components/schemas/ErrorResponse'
  */
-authRoutes.post(
-  '/resend-otp',
-  validate(authValidation.resendOtpSchema),
-  authController.resendOtp
-);
+// authRoutes.post(
+//   '/resend-otp',
+//   validate(authValidation.resendOtpSchema),
+//   authController.resendOtp
+// );
 
 
 /**
@@ -247,11 +247,11 @@ authRoutes.post(
  *       400:
  *         $ref: '#/components/schemas/ErrorResponse'
  */
-authRoutes.put(
-  '/reset-password',
-  validate(authValidation.resetPasswordSchema),
-  authController.resetPasswordUser
-);
+// authRoutes.put(
+//   '/reset-password',
+//   validate(authValidation.resetPasswordSchema),
+//   authController.resetPasswordUser
+// );
 
 
 export { authRoutes };

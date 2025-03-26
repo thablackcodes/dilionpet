@@ -141,47 +141,49 @@ const forgotPasswordUser = Asyncly(async (req, res) => {
   }
 });
 
-const resetPasswordUser = Asyncly(async (req, res) => {
-  const data = authValidation.resetPasswordSchema.parse(req.body);
+// const resetPasswordUser = Asyncly(async (req, res) => {
+//   const data = authValidation.resetPasswordSchema.parse(req.body);
 
-  if (!data.verificationCode) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "Verification code is required");
-  }
-  const user = await prisma.user.findFirst({
-    where: {
-      verificationCode: data.verificationCode,
-    },
-  });
+//   if (!data.verificationCode) {
+//     throw new ApiError(httpStatus.BAD_REQUEST, "Verification code is required");
+//   }
+//   const user = await prisma.user.findFirst({
+//     where: {
+//       verificationCode: data.verificationCode,
+//     },
+//   });
 
-  if (!user) {
-    throw new ApiError(
-      httpStatus.NOT_FOUND,
-      "Verification code not found or expired."
-    );
-  }
-  if (!user.is_verified) {
-    throw new ApiError(
-      httpStatus.UNAUTHORIZED,
-      "Please verify your account before resetting password"
-    );
-  }
+//   if (!user) {
+//     throw new ApiError(
+//       httpStatus.NOT_FOUND,
+//       "Verification code not found or expired."
+//     );
+//   }
+//   if (!user.is_verified) {
+//     throw new ApiError(
+//       httpStatus.UNAUTHORIZED,
+//       "Please verify your account before resetting password"
+//     );
+//   }
 
-  const hashedPassword = await hashPassword(data.newPassword);
-  const tokenPayload: ITokenPayload = {
-    id: user.id,
-    email: user.email,
-    name: `${user.first_name} ${user.last_name}`,
-  };
-  const accessToken = generateAccessToken(tokenPayload);
-  const refreshToken = generateRefreshToken(tokenPayload);
+//   const hashedPassword = await hashPassword(data.newPassword);
+//   const tokenPayload: ITokenPayload = {
+//     id: user.id,
+//     email: user.email,
+//     name: `${user.first_name} ${user.last_name}`,
+//   };
+//   const accessToken = generateAccessToken(tokenPayload);
+//   const refreshToken = generateRefreshToken(tokenPayload);
 
-  res.status(httpStatus.OK).json({
-    message: "Password reset successful",
-    accessToken,
-    refreshToken,
-  });
-  logger.info(`Password reset successful for user ID: ${user.id}`);
-});
+//   res.status(httpStatus.OK).json({
+//     message: "Password reset successful",
+//     accessToken,
+//     refreshToken,
+//   });
+//   logger.info(`Password reset successful for user ID: ${user.id}`);
+// });
+
+
 
 const changePasswordUser = Asyncly(async (req: Request, res: Response) => {
   const userId = req.user?.id;
@@ -237,5 +239,5 @@ export const authController = {
   loginUser,
   changePasswordUser,
   forgotPasswordUser,
-  resetPasswordUser,
+  // resetPasswordUser,
 };
