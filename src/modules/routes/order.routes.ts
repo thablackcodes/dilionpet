@@ -1,6 +1,6 @@
 import express from 'express';
 import { orderController } from '../orders/orders.controllers';
-import { requireAuth, validate } from '../../middlewares/index';
+import { requireAuth, requireAdmin,validate } from '../../middlewares/index';
 import { orderValidation } from '../orders/orders.validations';
 
 const ordersRoutes = express.Router();
@@ -300,5 +300,114 @@ ordersRoutes.get(
     requireAuth,
     orderController.getOrderById
   );
+
+/**
+ * @swagger
+ * /orders/getall:
+ *   get:
+ *     summary: Get all orders (admin only)
+ *     description: Retrieves all orders placed on the platform. Requires admin access.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *         description: Page number for pagination
+ *       - in: query
+ *         name: per_page
+ *         schema:
+ *           type: integer
+ *         description: Number of orders per page
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *         description: Filter orders by status (e.g., PENDING, SHIPPED, DELIVERED)
+ *     responses:
+ *       200:
+ *         description: A list of orders
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 orders:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Order'
+ *                 total:
+ *                   type: integer
+ *                 page:
+ *                   type: integer
+ *                 per_page:
+ *                   type: integer
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden (Admin access required)
+ */
+
+ordersRoutes.get(
+  '/getall',
+  requireAuth,
+  requireAdmin,
+  orderController.getAllOrders
+)
+
+/**
+ * @swagger
+ * /orders/update-status/{orderId}:
+ *   patch:
+ *     summary: Update order status (admin only)
+ *     description: Updates the status of an order. Only accessible to admins.
+ *     tags: [Orders]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: orderId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID of the order to update
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - status
+ *             properties:
+ *               status:
+ *                 type: string
+ *                 example: SHIPPED
+ *                 description: New status of the order (e.g., PENDING, SHIPPED, DELIVERED, CANCELLED)
+ *     responses:
+ *       200:
+ *         description: Order status updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Order'
+ *       400:
+ *         description: Invalid request data
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden (Admin access required)
+ *       404:
+ *         description: Order not found
+ */
+ordersRoutes.patch(
+  '/update-status/:orderId',
+  requireAuth,
+  requireAdmin,
+  validate(orderValidation.updateStatusSchema),
+  orderController.updateOrderStatus
+)
 
 export {ordersRoutes}

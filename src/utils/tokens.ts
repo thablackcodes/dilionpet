@@ -4,7 +4,7 @@ import { ITokenPayload } from '../modules/authentication/user.interface';
 
 export const generateAccessToken = (payload: ITokenPayload): string => {
   return jwt.sign({ payload }, config.JWT_ACCESS_SECRET, {
-    expiresIn: '3d',
+    expiresIn: '30m',
     algorithm: 'HS256',
   });
 };
@@ -17,7 +17,7 @@ export const verifyAccessToken = (token: string): ITokenPayload => {
 };
 
 export const generateRefreshToken = (payload: ITokenPayload): string => {
-  return jwt.sign({ payload }, config.JWT_REFRESH_SECRET, { expiresIn: '7d' });
+  return jwt.sign({ payload }, config.JWT_REFRESH_SECRET, { expiresIn: '1h' });
 };
 
 export const verifyRefreshToken = (token: string): ITokenPayload => {

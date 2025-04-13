@@ -117,13 +117,7 @@ const updateProduct = Asyncly(async (req: Request, res: Response) => {
         });
     } catch (error) {
         logger.error(error);
-        if (error instanceof z.ZodError) {
-            return res.status(httpStatus.BAD_REQUEST).json({ message: error.errors });
-        }
-        if (error instanceof ApiError) {
-            return res.status(error.statusCode).json({ message: error.message });
-        }
-        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: "An unexpected error occurred." });
+        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json(error);
     }
 });
 
@@ -138,14 +132,51 @@ const deleteProduct = Asyncly(async (req: Request, res: Response) => {
         return res.status(httpStatus.OK).json({ message: "Product deleted successfully" });
     } catch (error) {
         logger.error("Error deleting product:", error);
-        if (error instanceof ApiError) {
-            return res.status(error.statusCode).json({ message: error.message });
-        }
-        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: "An unexpected error occurred." });
+        return res.status(httpStatus.INTERNAL_SERVER_ERROR).json(error);
     }
 });
 
+const getCategoryProducts =Asyncly( async (req: Request, res: Response) => {
+    const { category } = req.params;
+  
+    try {
+        const categoryUpperCase = category.toUpperCase() as PetCategoryEnum;
+      
+      const products = await prisma.product.findMany({
+        where: { category: categoryUpperCase },
+      });
+  
+      if (products.length === 0) {
+        throw new ApiError(httpStatus.BAD_REQUEST,`No products found for category ${category}`);
+      }
+  
+      return res.status(httpStatus.OK).json({ products });
+    } catch (error) {
+      logger.error('Error fetching products for category:', error);
+      return res.status(httpStatus.INTERNAL_SERVER_ERROR).json({ message: 'Internal server error' });
+    }
+  });
 
+  const getCategories = Asyncly(async (req: Request, res: Response) => {
+    try {
+      const categories = await prisma.product.findMany({
+        distinct: ['category'],
+        select: { category: true },
+      });
+      
+      if (categories.length === 0) {
+        throw new ApiError(httpStatus.BAD_REQUEST, "no category found")
+      }
+  
+      return res.status(httpStatus.OK).json({
+        categories: categories.map((item) => item.category),
+      });
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+      return res.status(httpStatus.INTERNAL_SERVER_ERROR).json(error);
+    }
+  });
+  
 
 export const productController ={
     createProduct,
@@ -153,4 +184,6 @@ export const productController ={
     getProductById,
     updateProduct,
     deleteProduct,
+    getCategories,
+    getCategoryProducts
 }

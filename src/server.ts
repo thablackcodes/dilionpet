@@ -2,14 +2,17 @@ import express, { Request, Response, NextFunction } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
 import httpStatus from 'http-status';
-import { errorHandler, errorConverter } from './utils';
+import { errorHandler} from './utils';
 import { logger } from './config';
 import apiRouter from './modules/routes';
 import { setupSwagger } from './swagger';
 // import { paymentController } from './modules/payments/checkout';
 
 const app = express();
+
+app.use(cookieParser());
 
 // Security middleware
 app.use(helmet());
@@ -49,7 +52,6 @@ app.all('*', (req: Request, res: Response) => {
 });
 
 // Error Handling
-app.use(errorConverter);
 app.use(errorHandler);
 
 export default app;

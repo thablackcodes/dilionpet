@@ -19,7 +19,11 @@ export const requireAuth = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const token = req.header('Authorization')?.replace('Bearer ', '');
+    let token = req.cookies.accessToken;
+  
+    if (!token) {
+         token = req.header('Authorization')?.replace('Bearer ', '');
+       }
 
     if (!token) {
       logger.warn('No token provided');
@@ -48,8 +52,10 @@ export const requireAuth = async (
       return;
     }
 
+    
     const user = await prisma.user.findUnique({
       where: { id: payload.id },
+      select: { id: true, email: true, first_name: true, last_name: true, role: true },
     });
 
     if (!user) {
@@ -62,6 +68,7 @@ export const requireAuth = async (
       id: user.id,
       email: user.email,
       name: `${user.first_name} ${user.last_name}`,
+      role: user.role,
     };
 
     logger.info(`✅ Token verified successfully for user ${user.id}`);
@@ -71,4 +78,17 @@ export const requireAuth = async (
     res.status(httpStatus.BAD_REQUEST).send('Please authenticate');
     return next(error);
   }
+};
+
+export const requireAdmin = (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): void => {
+  if (!req.user || req.user.role !== 'admin') {
+    res.status(httpStatus.FORBIDDEN).json({ error: 'Access denied. Admins only' });
+    return;
+  }
+
+  next();
 };

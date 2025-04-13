@@ -94,9 +94,24 @@ const loginUser = Asyncly(async (req, res) => {
       id: user.id,
       email: user.email,
       name: `${user.first_name} ${user.last_name}`,
+      role: user.role
     };
     const accessToken = generateAccessToken(tokenPayload);
     const refreshToken = generateRefreshToken(tokenPayload);
+    // Set cookies
+        res.cookie('accessToken', accessToken, {
+          httpOnly: true, 
+          secure: true,   
+          sameSite: 'Strict',
+          maxAge: 30 * 60 * 1000, 
+        });
+    
+        res.cookie('refreshToken', refreshToken, {
+          httpOnly: true,
+          secure: true,
+          sameSite: 'Strict',
+          maxAge: 60 * 60 * 1000, 
+        });
 
     res.json({
       message: "Logged in successfully",
@@ -107,6 +122,7 @@ const loginUser = Asyncly(async (req, res) => {
         phone_number: user.phone_number,
         email: user.email,
         is_active: user.is_active,
+        role: user.role,
         accessToken,
         refreshToken,
       },

@@ -1,4 +1,6 @@
+import { OrderStatusEnum } from "@prisma/client";
 import { z } from "zod";
+
 
 // Schema for creating an order
  const createOrderSchema = z.object({
@@ -11,6 +13,11 @@ import { z } from "zod";
 });
 
 
+const updateStatusSchema = z.object({
+  status: z.nativeEnum(OrderStatusEnum)
+})
+
 export const orderValidation = {
     createOrderSchema,
+    updateStatusSchema
 }

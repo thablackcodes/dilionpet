@@ -127,30 +127,31 @@ const getOrderById = Asyncly(async (req: Request, res: Response) => {
 
 
 
-//   export const updateOrderStatus = async (req: Request, res: Response) => {
-//     try {
-//       const orderId = req.params.orderId;
-//       const { status } = req.body;
+  export const updateOrderStatus = Asyncly(async (req: Request, res: Response) => {
+    try {
+      const orderId = req.params.orderId;
+      const data = orderValidation.updateStatusSchema.parse(req.body)
   
-//       const order = await prisma.order.update({
-//         where: { id: orderId },
-//         data: { status },
-//       });
+      const order = await prisma.order.update({
+        where: { id: orderId },
+        data: { status: data.status },
+      });
   
-//       return res.status(200).json({
-//         message: "Order status updated successfully",
-//         order,
-//       });
-//     } catch (error) {
-//       console.error("Error updating order status:", error);
-//       return res.status(500).json({ message: "An unexpected error occurred." });
-//     }
-//   };
+      return res.status(200).json({
+        message: "Order status updated successfully",
+        order,
+      });
+    } catch (error) {
+      logger.error("Error updating order status:", error);
+      return res.status(500).json({ message: "An unexpected error occurred." });
+    }
+  });
 
 
 
  const getOrders = Asyncly(async (req: Request, res: Response) => {
     try {
+        const user = req.user?.id
       const page = parseInt(req.query.page as string) || 1;
       const perPage = parseInt(req.query.per_page as string) || 20;
       const status = req.query.status as string | undefined;
@@ -164,7 +165,7 @@ const getOrderById = Asyncly(async (req: Request, res: Response) => {
         where,
         skip: (page - 1) * perPage,
         take: perPage,
-        include: { items: true, user: true },
+        include: { items:true},
       });
   
       const total = await prisma.order.count({ where });
@@ -181,10 +182,48 @@ const getOrderById = Asyncly(async (req: Request, res: Response) => {
     }
   });
 
+  const getAllOrders = Asyncly(async (req, res) => {
+    try {
+      const page = parseInt(req.query.page as string) || 1;
+      const perPage = parseInt(req.query.per_page as string) || 20;
+      const status = req.query.status as string | undefined;
+  
+      const where: any = {};
+      if (status) {
+        where.status = status;
+      }
+  
+      const [orders, total] = await Promise.all([
+        prisma.order.findMany({
+          where,
+          skip: (page - 1) * perPage,
+          take: perPage,
+          include: {
+            items: true,
+          },
+        }),
+        prisma.order.count({ where }),
+      ]);
+  
+      return res.status(200).json({
+        orders,
+        total,
+        page,
+        per_page: perPage,
+      });
+    } catch (error) {
+      logger.error('Error fetching all orders:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+  
+  
+
 
   export const orderController = {
     createOrder,
     getOrderById,
-    // updateOrderStatus,
+    updateOrderStatus,
     getOrders,
+    getAllOrders
   }

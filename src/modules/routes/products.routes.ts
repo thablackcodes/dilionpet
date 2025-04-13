@@ -1,6 +1,6 @@
 import express from 'express';
 import { productController } from '../products/products.controller';
-import { requireAuth, validate } from '../../middlewares/index';
+import { requireAuth, requireAdmin, validate } from '../../middlewares/index';
 import { productValidation } from '../products/products.validation';
 
 
@@ -38,6 +38,7 @@ productsRoutes.post(
     '/create',
     validate(productValidation.createProductSchema),
     requireAuth,
+    requireAdmin,
     productController.createProduct,
   );
 
@@ -137,6 +138,7 @@ productsRoutes.put(
     '/update-product/:productId',
     validate(productValidation.updateProductSchema),
     requireAuth,
+    requireAdmin,
     productController.updateProduct,
   );
 
@@ -168,7 +170,74 @@ productsRoutes.put(
 productsRoutes.delete(
     '/delete-product/:productId',
     requireAuth,
+    requireAdmin,
     productController.deleteProduct,
   );
+
+
+  /**
+ * @swagger
+ * /categories:
+ *   get:
+ *     summary: Get all categories
+ *     tags: [Products]
+ *     responses:
+ *       200:
+ *         description: A list of product categories
+ *         content:
+ *           application/json:
+ *             schema:
+ *               items:
+ *                 type: string
+ *       500:
+ *         description: Internal server error
+ */
+productsRoutes.get(
+  '/categories',
+  productController.getCategories
+)
+
+
+/**
+ * @swagger
+ * /{category}:
+ *   get:
+ *     summary: Get products by category
+ *     tags: [Products]
+ *     parameters:
+ *       - in: path
+ *         name: category
+ *         required: true
+ *         description: Category to fetch products for
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: A list of products for the given category
+ *         content:
+ *           application/json:
+ *             schema:
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   id:
+ *                     type: string
+ *                   name:
+ *                     type: string
+ *                   price:
+ *                     type: number
+ *                   description:
+ *                     type: string
+ *       400:
+ *         description: Invalid category
+ *       404:
+ *         description: No products found for this category
+ *       500:
+ *         description: Internal server error
+ */
+productsRoutes.get(
+  '/:category',
+  productController.getCategoryProducts
+)
 
 export {productsRoutes}
