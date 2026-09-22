@@ -1,0 +1,59 @@
+{{define "product-grid.html"}}
+<div class="shop-results">
+  <p class="results-meta">
+    {{if gt .Total 0}}
+      Showing {{.FromItem}}–{{.ToItem}} of {{.Total}} products
+    {{else}}
+      No products found
+    {{end}}
+  </p>
+
+  <div id="product-grid" class="product-grid">
+    {{if .Products}}
+      {{range .Products}}
+        {{template "product-card" .}}
+      {{end}}
+    {{else}}
+      <p class="empty-state">No products match those filters.</p>
+    {{end}}
+  </div>
+
+  {{if gt .TotalPages 1}}
+  <nav class="pagination" aria-label="Pages">
+    {{if gt .Filter.Page 1}}
+    <a class="pagination-nav"
+       href="{{shopQuery .Filter (sub .Filter.Page 1)}}"
+       hx-get="{{shopQuery .Filter (sub .Filter.Page 1)}}"
+       hx-target="#product-grid-wrap"
+       hx-swap="innerHTML"
+       hx-push-url="true"
+       hx-indicator="#shop-loading">← Prev</a>
+    {{else}}
+    <span class="pagination-nav is-disabled">← Prev</span>
+    {{end}}
+
+    {{range seq .TotalPages}}
+    <a href="{{shopQuery $.Filter .}}"
+       class="{{if eq . $.Filter.Page}}is-active{{end}}"
+       hx-get="{{shopQuery $.Filter .}}"
+       hx-target="#product-grid-wrap"
+       hx-swap="innerHTML"
+       hx-push-url="true"
+       hx-indicator="#shop-loading">{{.}}</a>
+    {{end}}
+
+    {{if lt .Filter.Page .TotalPages}}
+    <a class="pagination-nav"
+       href="{{shopQuery .Filter (add .Filter.Page 1)}}"
+       hx-get="{{shopQuery .Filter (add .Filter.Page 1)}}"
+       hx-target="#product-grid-wrap"
+       hx-swap="innerHTML"
+       hx-push-url="true"
+       hx-indicator="#shop-loading">Next →</a>
+    {{else}}
+    <span class="pagination-nav is-disabled">Next →</span>
+    {{end}}
+  </nav>
+  {{end}}
+</div>
+{{end}}

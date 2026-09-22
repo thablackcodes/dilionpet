@@ -1,0 +1,42 @@
+{{define "nav"}}
+<header class="site-header">
+  <a class="brand" href="/">
+    <span class="brand-mark-dot" aria-hidden="true"></span>
+    <span class="brand-text">
+      <span class="brand-name">Dilion Pet</span>
+      <span class="brand-tag">Dog store · Ile-Ife</span>
+    </span>
+  </a>
+  <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" data-nav-toggle>
+    <span></span><span></span>
+  </button>
+  <nav class="site-nav" data-nav>
+    <a href="/shop" class="{{if eq .ActiveNav "shop"}}is-active{{end}}">Shop</a>
+    <a href="/shop?category=FOOD">Food</a>
+    <a href="/shop?category=HEALTHCARE">Healthcare</a>
+    <a href="/stories" class="{{if eq .ActiveNav "stories"}}is-active{{end}}">Stories</a>
+    <a href="/about" class="{{if eq .ActiveNav "about"}}is-active{{end}}">About</a>
+  </nav>
+  <div class="nav-actions">
+    <button type="button" class="nav-icon-btn" data-search-toggle aria-label="Search" aria-expanded="false" aria-controls="nav-search">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/>
+        <path d="m20 20-3.5-3.5"/>
+      </svg>
+    </button>
+    <a href="/cart" class="nav-icon-btn nav-cart {{if eq .ActiveNav "cart"}}is-active{{end}}" id="cart-badge-link" aria-label="Cart">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+        <path d="M6 8h15l-1.4 8.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.7L5.5 4H3"/>
+        <circle cx="10" cy="20" r="1.25"/>
+        <circle cx="17" cy="20" r="1.25"/>
+      </svg>
+      <span id="cart-badge" class="cart-badge" hidden>0</span>
+    </a>
+  </div>
+  <form id="nav-search" class="nav-search" action="/shop" method="get" hidden>
+    <label class="sr-only" for="nav-q">Search products</label>
+    <input id="nav-q" name="q" type="search" placeholder="Search food, toys, beds…" autocomplete="off">
+    <button type="submit" class="btn btn-primary">Search</button>
+  </form>
+</header>
+{{end}}

@@ -1,0 +1,54 @@
+{{define "product.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="product-page">
+  <header class="page-banner page-banner-slim">
+    <div class="page-banner-inner">
+      <p class="brand-mark">Dilion Pet</p>
+    </div>
+  </header>
+
+  <div class="page">
+    {{with .Product}}
+    <div class="product-detail" data-product
+         data-id="{{.ID}}"
+         data-name="{{.Name}}"
+         data-price="{{printf "%.0f" .Price}}"
+         data-image="{{.ImageURL}}">
+      <div class="product-detail-media reveal">
+        <img src="{{.ImageURL}}" alt="{{.Name}}" width="900" height="900">
+      </div>
+      <div class="product-detail-copy">
+        <p class="eyebrow">{{categoryLabel .Category}}</p>
+        <h1>{{.Name}}</h1>
+        <p class="price">{{money .Price}}</p>
+        <p class="lede">{{.Description}}</p>
+        <p class="stock">{{if eq .ProductStatus "AVAILABLE"}}{{.Quantity}} in stock{{else}}Currently unavailable{{end}}</p>
+        {{if eq .ProductStatus "AVAILABLE"}}
+        <div class="add-form">
+          <label>
+            Quantity
+            <input type="number" data-qty min="1" max="{{.Quantity}}" value="1">
+          </label>
+          <button type="button"
+                  class="btn btn-primary btn-add"
+                  data-add-cart
+                  data-id="{{.ID}}"
+                  data-name="{{.Name}}"
+                  data-price="{{printf "%.0f" .Price}}"
+                  data-image="{{.ImageURL}}">
+            Add to cart
+          </button>
+        </div>
+        {{end}}
+        <a class="back-link" href="/shop">← Back to shop</a>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

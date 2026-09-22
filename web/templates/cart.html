@@ -1,0 +1,22 @@
+{{define "cart.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="cart-page">
+  <header class="page-banner page-banner-slim">
+    <div class="page-banner-inner">
+      <p class="brand-mark">Dilion Pet</p>
+      <h1>Your cart</h1>
+    </div>
+  </header>
+
+  <div class="page cart-body">
+    <div id="cart-root">
+      <div class="empty-state"><p>Loading cart…</p></div>
+    </div>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

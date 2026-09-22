@@ -1,0 +1,4 @@
+{{define "toast.html"}}
+{{if .Flash}}<div class="toast toast-ok" role="status">{{.Flash}}</div>{{end}}
+{{if .Error}}<div class="toast toast-err" role="alert">{{.Error}}</div>{{end}}
+{{end}}

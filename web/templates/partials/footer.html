@@ -1,0 +1,41 @@
+{{define "footer"}}
+<footer class="site-footer">
+  <div class="footer-grid">
+    <div class="footer-brand">
+      <p class="brand">Dilion Pet</p>
+      <p>Food, gear, and everyday care for dogs who deserve better than “whatever’s left on the shelf.”</p>
+    </div>
+    <div class="footer-links">
+      <p class="footer-heading">Shop</p>
+      <a href="/shop">All products</a>
+      <a href="/shop?category=FOOD">Food &amp; treats</a>
+      <a href="/shop?category=TOYS">Toys</a>
+      <a href="/shop?category=GROOMING">Grooming</a>
+      <a href="/shop?category=BEDDING">Beds</a>
+    </div>
+    <div class="footer-links">
+      <p class="footer-heading">Customer care</p>
+      <a href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">WhatsApp us</a>
+      <a href="mailto:{{.Contact.Email}}">Email</a>
+      <a href="/about#locations">Store maps</a>
+      <a href="/cart">Cart</a>
+    </div>
+    <div class="footer-links">
+      <p class="footer-heading">About</p>
+      <a href="/about">Our story</a>
+      <a href="/stories">Stories</a>
+      <a href="/about#locations">Mayfair</a>
+      <a href="/about#locations">Aladanla</a>
+    </div>
+    <div class="footer-newsletter">
+      <p class="footer-heading">Stay in the loop</p>
+      <p class="footer-note">Restocks, walk tips, and the odd treat recommendation — just a message away.</p>
+      <a class="footer-mail-btn" href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">Chat with us →</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p class="footer-copy">&copy; {{.Year}} Dilion Pet</p>
+    <p class="footer-legal"><a href="/about">About</a> · <a href="/stories">Stories</a></p>
+  </div>
+</footer>
+{{end}}

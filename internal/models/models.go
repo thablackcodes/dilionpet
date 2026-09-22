@@ -1,0 +1,195 @@
+package models
+
+import (
+	"time"
+)
+
+type PetCategory string
+
+const (
+	CategoryFood        PetCategory = "FOOD"
+	CategoryToys        PetCategory = "TOYS"
+	CategoryAccessories PetCategory = "ACCESSORIES"
+	CategoryGrooming    PetCategory = "GROOMING"
+	CategoryHealthcare  PetCategory = "HEALTHCARE"
+	CategoryBedding     PetCategory = "BEDDING"
+	CategoryTraining    PetCategory = "TRAINING"
+)
+
+func AllCategories() []PetCategory {
+	return []PetCategory{
+		CategoryFood, CategoryToys, CategoryAccessories,
+		CategoryGrooming, CategoryHealthcare, CategoryBedding, CategoryTraining,
+	}
+}
+
+func (c PetCategory) Label() string {
+	switch c {
+	case CategoryFood:
+		return "Food"
+	case CategoryToys:
+		return "Toys"
+	case CategoryAccessories:
+		return "Accessories"
+	case CategoryGrooming:
+		return "Grooming"
+	case CategoryHealthcare:
+		return "Healthcare"
+	case CategoryBedding:
+		return "Bedding"
+	case CategoryTraining:
+		return "Training"
+	default:
+		return string(c)
+	}
+}
+
+type ProductStatus string
+
+const (
+	StatusAvailable  ProductStatus = "AVAILABLE"
+	StatusSold       ProductStatus = "SOLD"
+	StatusOutOfStock ProductStatus = "OUT_OF_STOCK"
+)
+
+type OrderStatus string
+
+const (
+	OrderPending   OrderStatus = "PENDING"
+	OrderAccepted  OrderStatus = "ACCEPTED"
+	OrderInTransit OrderStatus = "IN_TRANSIT"
+	OrderDelivered  OrderStatus = "DELIVERED"
+)
+
+type PaymentStatus string
+
+const (
+	PaymentUnpaid   PaymentStatus = "UNPAID"
+	PaymentPaid     PaymentStatus = "PAID"
+	PaymentRefunded PaymentStatus = "REFUNDED"
+)
+
+type Product struct {
+	ID            string
+	Name          string
+	Description   string
+	ProductStatus ProductStatus
+	Price         float64
+	Quantity      int
+	Category      PetCategory
+	ImageURL      string
+	Featured      bool
+	CreatedAt     time.Time
+}
+
+type Cart struct {
+	ID        string
+	SessionID string
+	ExpiresAt time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Items     []CartItem
+}
+
+func (c *Cart) ItemCount() int {
+	n := 0
+	for _, item := range c.Items {
+		n += item.Quantity
+	}
+	return n
+}
+
+func (c *Cart) Subtotal() float64 {
+	var total float64
+	for _, item := range c.Items {
+		total += item.LineTotal()
+	}
+	return total
+}
+
+type CartItem struct {
+	ID       int
+	CartID   string
+	ProductID string
+	Quantity int
+	Product  *Product
+}
+
+func (i CartItem) LineTotal() float64 {
+	if i.Product == nil {
+		return 0
+	}
+	return float64(i.Quantity) * i.Product.Price
+}
+
+type Order struct {
+	ID              string
+	SessionID       string
+	CustomerName    string
+	CustomerEmail   string
+	CustomerPhone   string
+	DeliveryAddress string
+	TotalAmount     float64
+	Status          OrderStatus
+	PaymentStatus   PaymentStatus
+	PlacedAt        time.Time
+	Items           []OrderItem
+}
+
+type OrderItem struct {
+	ID           int
+	OrderID      string
+	ProductID    string
+	Quantity     int
+	PricePerItem float64
+	TotalPrice   float64
+	Product      *Product
+}
+
+type ProductFilter struct {
+	Category  string
+	Search    string
+	MinPrice  *float64
+	MaxPrice  *float64
+	Page      int
+	PerPage   int
+}
+
+type Testimonial struct {
+	Quote  string
+	Name   string
+	Detail string
+}
+
+type StoreLocation struct {
+	Name    string
+	Address string
+	MapURL  string
+}
+
+type ContactInfo struct {
+	Email     string
+	WhatsApp  string
+	WhatsAppLink string
+	Locations []StoreLocation
+}
+
+func DefaultContact() ContactInfo {
+	return ContactInfo{
+		Email:        "Dillonpetkennelandstore@gmail.com",
+		WhatsApp:     "07087701706",
+		WhatsAppLink: "https://wa.me/2347087701706",
+		Locations: []StoreLocation{
+			{
+				Name:    "Mayfair",
+				Address: "Ojeyemih Shopping Complex, Mayfair Area, opposite BIG Choice Communication / ACE Supermarket, Ile-Ife, Osun State.",
+				MapURL:  "https://share.google/WzHnXCt4DSXBnPrWl",
+			},
+			{
+				Name:    "Aladanla",
+				Address: "Aladanla Line 3 junction, opposite Rot-k Plaza, Ile-Ife, Osun State.",
+				MapURL:  "https://share.google/vXHHAoiK7Zq6h6DPW",
+			},
+		},
+	}
+}

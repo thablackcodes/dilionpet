@@ -1,0 +1,97 @@
+{{define "shop.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="shop-page">
+  <header class="page-banner page-banner-slim">
+    <div class="page-banner-inner">
+      <h1>Shop</h1>
+      <p class="lede">Pick a category — or browse everything.</p>
+    </div>
+  </header>
+
+  <nav class="category-bar category-bar-shop" aria-label="Shop by category">
+    <a href="/shop" class="{{if not .Filter.Category}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="8"/><path d="M16 10v12M10 16h12"/></svg>
+      </span>
+      <span class="cat-label">All</span>
+    </a>
+    <a href="/shop?category=FOOD" class="{{if eq .Filter.Category "FOOD"}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="16" cy="20" rx="10" ry="5"/>
+          <path d="M6 20v-4c0-2.5 4.5-4.5 10-4.5s10 2 10 4.5v4"/>
+          <path d="M11 14.5V11M21 14.5V11"/>
+        </svg>
+      </span>
+      <span class="cat-label">Food &amp; Treats</span>
+    </a>
+    <a href="/shop?category=TOYS" class="{{if eq .Filter.Category "TOYS"}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11.5 14c-2.2 0-4 1.3-4 3s1.8 3 4 3c1.1 0 2-.4 2.7-1.1l6.2-6.2c.7-.7 1.1-1.6 1.1-2.7 0-2.2 1.3-4 3-4s3 1.8 3 4c0 1.1-.4 2-1.1 2.7l-6.2 6.2c-.7.7-1.6 1.1-2.7 1.1-2.2 0-4-1.3-4-3"/>
+        </svg>
+      </span>
+      <span class="cat-label">Toys &amp; Playtime</span>
+    </a>
+    <a href="/shop?category=GROOMING" class="{{if eq .Filter.Category "GROOMING"}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 5h6v5h-6z"/>
+          <path d="M14 10h4v14a2 2 0 0 1-2 2h0a2 2 0 0 1-2-2V10z"/>
+          <path d="M14 15h4"/>
+        </svg>
+      </span>
+      <span class="cat-label">Grooming &amp; Care</span>
+    </a>
+    <a href="/shop?category=BEDDING" class="{{if eq .Filter.Category "BEDDING"}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 22V13a2 2 0 0 1 2-2h8a5 5 0 0 1 5 5v6"/>
+          <path d="M5 18h22v5H5z"/>
+          <path d="M20 15h5a2 2 0 0 1 2 2v1"/>
+        </svg>
+      </span>
+      <span class="cat-label">Beds &amp; Furniture</span>
+    </a>
+    <a href="/shop?category=ACCESSORIES" class="{{if eq .Filter.Category "ACCESSORIES"}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="16" cy="16" r="8"/>
+          <circle cx="16" cy="16" r="3.5"/>
+        </svg>
+      </span>
+      <span class="cat-label">Accessories &amp; Collars</span>
+    </a>
+    <a href="/shop?category=HEALTHCARE" class="{{if eq .Filter.Category "HEALTHCARE"}}is-active{{end}}">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 26s-8-5-8-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-8 12-8 12z"/>
+        </svg>
+      </span>
+      <span class="cat-label">Health &amp; Wellness</span>
+    </a>
+  </nav>
+
+  <div class="page shop-layout">
+    {{if .Filter.Search}}
+    <p class="search-chip">Results for “{{.Filter.Search}}” · <a href="/shop">Clear</a></p>
+    {{end}}
+
+    <div class="shop-loading-bar">
+      <div id="shop-loading" class="htmx-indicator shop-spinner" aria-live="polite" aria-busy="true">
+        <span class="spinner"></span>
+        <span>Loading products…</span>
+      </div>
+    </div>
+
+    <div id="product-grid-wrap">
+      {{template "product-grid.html" .}}
+    </div>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

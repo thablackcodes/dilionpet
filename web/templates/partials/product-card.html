@@ -1,0 +1,31 @@
+{{define "product-card"}}
+<article class="product-card reveal" data-product
+         data-id="{{.ID}}"
+         data-name="{{.Name}}"
+         data-price="{{printf "%.0f" .Price}}"
+         data-image="{{.ImageURL}}">
+  <a class="product-card-media" href="/products/{{.ID}}">
+    <img src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">
+  </a>
+  <button type="button" class="wish-btn" aria-label="Save for later" tabindex="-1">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+      <path d="M12 21s-7-4.4-7-10a4.2 4.2 0 0 1 7-3 4.2 4.2 0 0 1 7 3c0 5.6-7 10-7 10z"/>
+    </svg>
+  </button>
+  <div class="product-card-body">
+    <p class="eyebrow">{{categoryLabel .Category}}</p>
+    <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
+    <p class="price">{{money .Price}}</p>
+    <p class="card-rating" aria-hidden="true"><span class="stars">★★★★★</span> <span class="rating-count">(12)</span></p>
+    <button type="button"
+            class="btn btn-ghost btn-add"
+            data-add-cart
+            data-id="{{.ID}}"
+            data-name="{{.Name}}"
+            data-price="{{printf "%.0f" .Price}}"
+            data-image="{{.ImageURL}}">
+      Add to cart
+    </button>
+  </div>
+</article>
+{{end}}

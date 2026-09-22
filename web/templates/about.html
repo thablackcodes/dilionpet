@@ -1,0 +1,54 @@
+{{define "about.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="about-page">
+  <header class="page-banner">
+    <div class="page-banner-inner">
+      <p class="brand-mark">Dilion Pet</p>
+      <h1>About us</h1>
+      <p class="lede">A kennel-and-store rooted in Ile-Ife — food, gear, and guidance for dogs and the people who love them.</p>
+    </div>
+  </header>
+
+  <section class="section about-story">
+    <div class="prose">
+      <p>Dilion Pet started as a place neighbors could trust for daily dog needs — not a catalogue of everything, but a shelf of things we would use ourselves.</p>
+      <p>We stock food, toys, accessories, grooming, healthcare, bedding, and training kits. Browse online, keep a cart for up to seven days, then check out when you are ready. Payment comes next; for now your order is saved and we will follow up.</p>
+    </div>
+  </section>
+
+  <section class="section visit band-dark" id="locations">
+    <div class="section-head">
+      <h2>Our stores</h2>
+      <p>Visit us today at either location.</p>
+    </div>
+    <div class="visit-grid">
+      <article class="visit-card reveal">
+        <h3>Mayfair store</h3>
+        <p>Ojeyemih Shopping Complex, Mayfair Area, opposite BIG Choice Communication / ACE Supermarket, Ile-Ife, Osun State.</p>
+        <a class="btn btn-primary" href="https://share.google/WzHnXCt4DSXBnPrWl" target="_blank" rel="noopener">Open map</a>
+      </article>
+      <article class="visit-card reveal">
+        <h3>Aladanla store</h3>
+        <p>Aladanla Line 3 junction, opposite Rot-k Plaza, Ile-Ife, Osun State.</p>
+        <a class="btn btn-primary" href="https://share.google/vXHHAoiK7Zq6h6DPW" target="_blank" rel="noopener">Open map</a>
+      </article>
+    </div>
+  </section>
+
+  <section class="section contact-block band-yellow">
+    <div class="section-head">
+      <h2>Say hello</h2>
+      <p>Email or WhatsApp — we are quick on both.</p>
+    </div>
+    <ul class="contact-list">
+      <li><a href="mailto:{{.Contact.Email}}">{{.Contact.Email}}</a></li>
+      <li><a href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">WhatsApp {{.Contact.WhatsApp}}</a></li>
+    </ul>
+  </section>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

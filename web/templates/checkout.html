@@ -1,0 +1,50 @@
+{{define "checkout.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="checkout-page">
+  <header class="page-banner">
+    <div class="page-banner-inner">
+      <p class="brand-mark">Dilion Pet</p>
+      <h1>Checkout</h1>
+      <p class="lede">Tell us where to deliver. We confirm item prices on our side when you place the order.</p>
+    </div>
+  </header>
+
+  <div class="page">
+    {{if .Error}}
+    <div class="banner-err" role="alert">{{.Error}}</div>
+    {{end}}
+
+    <div class="checkout-layout">
+      <form class="checkout-form" id="checkout-form" method="post" action="/checkout">
+        <label>
+          Full name
+          <input type="text" name="name" required autocomplete="name" value="{{.FormName}}">
+        </label>
+        <label>
+          Email
+          <input type="email" name="email" required autocomplete="email" value="{{.FormEmail}}">
+        </label>
+        <label>
+          Phone
+          <input type="tel" name="phone" required autocomplete="tel" placeholder="0708…" value="{{.FormPhone}}">
+        </label>
+        <label>
+          Delivery address
+          <textarea name="address" rows="4" required placeholder="Street, area, landmark in Ile-Ife">{{.FormAddress}}</textarea>
+        </label>
+        <button type="submit" class="btn btn-primary">Place order</button>
+      </form>
+
+      <aside class="checkout-summary" id="checkout-summary-root">
+        <h2>Order summary</h2>
+        <p class="muted">Loading…</p>
+      </aside>
+    </div>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

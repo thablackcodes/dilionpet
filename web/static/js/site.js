@@ -1,0 +1,123 @@
+(() => {
+  const toggle = document.querySelector("[data-nav-toggle]");
+  const nav = document.querySelector("[data-nav]");
+  if (toggle && nav) {
+    toggle.addEventListener("click", () => {
+      const open = nav.classList.toggle("is-open");
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    nav.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => {
+        nav.classList.remove("is-open");
+        toggle.setAttribute("aria-expanded", "false");
+      });
+    });
+  }
+
+  const searchToggle = document.querySelector("[data-search-toggle]");
+  const searchForm = document.getElementById("nav-search");
+  const searchInput = document.getElementById("nav-q");
+  if (searchToggle && searchForm) {
+    searchToggle.addEventListener("click", () => {
+      const willOpen = searchForm.hasAttribute("hidden");
+      if (willOpen) {
+        searchForm.removeAttribute("hidden");
+        searchToggle.setAttribute("aria-expanded", "true");
+        searchInput?.focus();
+      } else {
+        searchForm.setAttribute("hidden", "");
+        searchToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !searchForm.hasAttribute("hidden")) {
+        searchForm.setAttribute("hidden", "");
+        searchToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
+
+  const reveal = () => {
+    document.querySelectorAll(".reveal:not(.is-visible)").forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.92) {
+        el.classList.add("is-visible");
+      }
+    });
+  };
+
+  reveal();
+  window.addEventListener("scroll", reveal, { passive: true });
+
+  const marquees = document.querySelectorAll("[data-marquee] .testimonial-marquee-track");
+  if (marquees.length && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          entry.target.style.animationPlayState = entry.isIntersecting
+            ? "running"
+            : "paused";
+        });
+      },
+      { threshold: 0.05 }
+    );
+    marquees.forEach((track) => io.observe(track));
+  }
+
+  document.querySelectorAll("[data-carousel]").forEach((root) => {
+    const track = root.querySelector("[data-carousel-track]");
+    const prev = root.querySelector("[data-carousel-prev]");
+    const next = root.querySelector("[data-carousel-next]");
+    if (!track) return;
+    let index = 0;
+    const cards = () => [...track.children];
+    const perView = () => {
+      if (window.innerWidth <= 560) return 1;
+      if (window.innerWidth <= 860) return 2;
+      return 3;
+    };
+    const maxIndex = () => Math.max(0, cards().length - perView());
+    const go = (dir) => {
+      index = Math.min(maxIndex(), Math.max(0, index + dir));
+      const card = cards()[0];
+      if (!card) return;
+      const step = card.getBoundingClientRect().width + 16;
+      track.style.transform = `translateX(-${index * step}px)`;
+    };
+    prev?.addEventListener("click", () => go(-1));
+    next?.addEventListener("click", () => go(1));
+    window.addEventListener("resize", () => go(0));
+  });
+
+  const scrollShopIntoView = () => {
+    const wrap = document.getElementById("product-grid-wrap");
+    if (!wrap) return;
+    const header = document.querySelector(".site-header");
+    const offset = (header ? header.offsetHeight : 68) + 12;
+    const top = wrap.getBoundingClientRect().top + window.scrollY - offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  };
+
+  document.body.addEventListener("htmx:beforeRequest", (e) => {
+    const target = e.detail.target;
+    if (target && target.id === "product-grid-wrap") {
+      target.classList.add("is-loading");
+    }
+  });
+
+  document.body.addEventListener("htmx:afterSwap", (e) => {
+    reveal();
+    const target = e.detail.target;
+    if (target && target.id === "product-grid-wrap") {
+      target.classList.remove("is-loading");
+      scrollShopIntoView();
+    }
+  });
+
+  document.body.addEventListener("htmx:responseError", (e) => {
+    const target = e.detail.target;
+    if (target && target.id === "product-grid-wrap") {
+      target.classList.remove("is-loading");
+    }
+  });
+})();

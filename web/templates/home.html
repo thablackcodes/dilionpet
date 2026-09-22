@@ -1,0 +1,174 @@
+{{define "home.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="home">
+  <section class="hero">
+    <div class="hero-content">
+      <h1>Good dogs deserve a <em>good</em> store.</h1>
+      <p class="lede">Food, beds, toys, and everyday care — ready when your dog is.</p>
+      <div class="hero-actions">
+        <a class="btn btn-hero" href="/shop">Browse the shelf →</a>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <img
+        class="hero-photo"
+        src="/static/img/sofa-pets.jpg?v=7"
+        alt="Two happy dogs running toward the camera"
+        width="1600"
+        height="1068"
+        decoding="async"
+        fetchpriority="high"
+      >
+    </div>
+  </section>
+
+  <nav class="category-bar" aria-label="Shop by category">
+    <a href="/shop?category=FOOD">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="16" cy="20" rx="10" ry="5"/>
+          <path d="M6 20v-4c0-2.5 4.5-4.5 10-4.5s10 2 10 4.5v4"/>
+          <path d="M11 14.5V11M21 14.5V11"/>
+        </svg>
+      </span>
+      <span class="cat-label">Food &amp; Treats</span>
+    </a>
+    <a href="/shop?category=TOYS">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11.5 14c-2.2 0-4 1.3-4 3s1.8 3 4 3c1.1 0 2-.4 2.7-1.1l6.2-6.2c.7-.7 1.1-1.6 1.1-2.7 0-2.2 1.3-4 3-4s3 1.8 3 4c0 1.1-.4 2-1.1 2.7l-6.2 6.2c-.7.7-1.6 1.1-2.7 1.1-2.2 0-4-1.3-4-3"/>
+        </svg>
+      </span>
+      <span class="cat-label">Toys &amp; Playtime</span>
+    </a>
+    <a href="/shop?category=GROOMING">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 5h6v5h-6z"/>
+          <path d="M14 10h4v14a2 2 0 0 1-2 2h0a2 2 0 0 1-2-2V10z"/>
+          <path d="M14 15h4"/>
+        </svg>
+      </span>
+      <span class="cat-label">Grooming &amp; Care</span>
+    </a>
+    <a href="/shop?category=BEDDING">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 22V13a2 2 0 0 1 2-2h8a5 5 0 0 1 5 5v6"/>
+          <path d="M5 18h22v5H5z"/>
+          <path d="M20 15h5a2 2 0 0 1 2 2v1"/>
+        </svg>
+      </span>
+      <span class="cat-label">Beds &amp; Furniture</span>
+    </a>
+    <a href="/shop?category=ACCESSORIES">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="16" cy="16" r="8"/>
+          <circle cx="16" cy="16" r="3.5"/>
+        </svg>
+      </span>
+      <span class="cat-label">Accessories &amp; Collars</span>
+    </a>
+    <a href="/shop?category=HEALTHCARE">
+      <span class="cat-icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 26s-8-5-8-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-8 12-8 12z"/>
+        </svg>
+      </span>
+      <span class="cat-label">Health &amp; Wellness</span>
+    </a>
+  </nav>
+
+  <section class="section picks">
+    <div class="section-head-row">
+      <div>
+        <h2><span class="head-paw" aria-hidden="true"></span> Shelf favourites</h2>
+        <p>What regulars keep tossing in the cart.</p>
+      </div>
+      <a class="text-link" href="/shop">See the full shelf →</a>
+    </div>
+    <div class="product-grid product-grid-home">
+      {{range .Products}}
+        {{template "product-card" .}}
+      {{end}}
+    </div>
+  </section>
+
+  <section class="promo-banner">
+    <div class="promo-media">
+      <img src="/static/img/promo-pair.jpg?v=5" alt="Dog in a yellow hoodie" width="1200" height="1040">
+    </div>
+    <div class="promo-copy">
+      <p class="promo-eyebrow">Still picking?</p>
+      <h2>We’ll help you choose.</h2>
+      <p>Send a quick WhatsApp — breed, size, or a photo — and we’ll suggest what fits.</p>
+      <a class="btn btn-promo" href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">WhatsApp us</a>
+    </div>
+  </section>
+
+  <section class="section stories-preview">
+    <div class="section-head-row">
+      <div>
+        <h2><span class="head-paw" aria-hidden="true"></span> Straight from the walk</h2>
+        <p>Real notes from dog people who shop with us.</p>
+      </div>
+      <a class="text-link" href="/stories">Read more stories →</a>
+    </div>
+    <div class="home-stories-marquee testimonial-marquee" data-marquee>
+      <div class="testimonial-marquee-track">
+        {{range .Testimonials}}
+        <blockquote class="testimonial testimonial-slide">
+          <p class="stars" aria-hidden="true">★★★★★</p>
+          <p>“{{.Quote}}”</p>
+          <footer><strong>{{.Name}}</strong> <span>{{.Detail}}</span></footer>
+        </blockquote>
+        {{end}}
+        {{range .Testimonials}}
+        <blockquote class="testimonial testimonial-slide" aria-hidden="true">
+          <p class="stars" aria-hidden="true">★★★★★</p>
+          <p>“{{.Quote}}”</p>
+          <footer><strong>{{.Name}}</strong> <span>{{.Detail}}</span></footer>
+        </blockquote>
+        {{end}}
+      </div>
+    </div>
+  </section>
+
+  <section class="trust-bar" aria-label="Why shop with us">
+    <div class="trust-item">
+      <span class="trust-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10h18v8H3z"/><path d="M5 10V7l7-3 7 3v3"/></svg>
+      </span>
+      <strong>Two doors open</strong>
+      <span>Mayfair &amp; Aladanla</span>
+    </div>
+    <div class="trust-item">
+      <span class="trust-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v12H7l-3 3V5z"/></svg>
+      </span>
+      <strong>Real humans on chat</strong>
+      <span>WhatsApp answers, same day</span>
+    </div>
+    <div class="trust-item">
+      <span class="trust-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2l2.5 11h10L20 7H7"/></svg>
+      </span>
+      <strong>Cart that sticks around</strong>
+      <span>Keeps your picks for a week</span>
+    </div>
+    <div class="trust-item">
+      <span class="trust-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg>
+      </span>
+      <strong>Near you, not far away</strong>
+      <span>Pickup or we sort delivery</span>
+    </div>
+  </section>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}
