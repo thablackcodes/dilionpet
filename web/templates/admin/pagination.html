@@ -1,0 +1,41 @@
+{{define "admin-pagination-products"}}
+{{if gt .TotalPages 1}}
+<nav class="admin-pagination" aria-label="Product pages">
+  {{if gt .Filter.Page 1}}
+  <a href="{{adminProductQuery .Filter (sub .Filter.Page 1)}}">← Prev</a>
+  {{else}}
+  <span class="is-disabled">← Prev</span>
+  {{end}}
+  {{range seq .TotalPages}}
+  <a href="{{adminProductQuery $.Filter .}}" class="{{if eq . $.Filter.Page}}is-active{{end}}">{{.}}</a>
+  {{end}}
+  {{if lt .Filter.Page .TotalPages}}
+  <a href="{{adminProductQuery .Filter (add .Filter.Page 1)}}">Next →</a>
+  {{else}}
+  <span class="is-disabled">Next →</span>
+  {{end}}
+</nav>
+<p class="admin-page-meta muted">Page {{.Filter.Page}} of {{.TotalPages}} · {{.Total}} products</p>
+{{end}}
+{{end}}
+
+{{define "admin-pagination-orders"}}
+{{if gt .TotalPages 1}}
+<nav class="admin-pagination" aria-label="Order pages">
+  {{if gt .OrderFilter.Page 1}}
+  <a href="{{adminOrderQuery .OrderFilter (sub .OrderFilter.Page 1)}}">← Prev</a>
+  {{else}}
+  <span class="is-disabled">← Prev</span>
+  {{end}}
+  {{range seq .TotalPages}}
+  <a href="{{adminOrderQuery $.OrderFilter .}}" class="{{if eq . $.OrderFilter.Page}}is-active{{end}}">{{.}}</a>
+  {{end}}
+  {{if lt .OrderFilter.Page .TotalPages}}
+  <a href="{{adminOrderQuery .OrderFilter (add .OrderFilter.Page 1)}}">Next →</a>
+  {{else}}
+  <span class="is-disabled">Next →</span>
+  {{end}}
+</nav>
+<p class="admin-page-meta muted">Page {{.OrderFilter.Page}} of {{.TotalPages}} · {{.Total}} orders</p>
+{{end}}
+{{end}}

@@ -1,0 +1,32 @@
+{{define "admin-login.html"}}
+{{template "admin-shell-start" .}}
+<main class="admin-login">
+  <div class="admin-login-card">
+    <p class="admin-kicker">Dilion Pet</p>
+    <h1>Admin login</h1>
+    {{if .Error}}<p class="admin-error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="/admin/login" class="admin-form">
+      <label>
+        Email
+        <input type="email" name="email" required autocomplete="username" value="{{.FormEmail}}" placeholder="business@gmail.com">
+      </label>
+      <label>
+        Password
+        <div class="password-wrap">
+          <input id="admin-password" type="password" name="password" required autocomplete="current-password">
+          <button type="button" class="password-toggle" data-password-toggle aria-label="Show password" aria-controls="admin-password">
+            <span class="eye-show" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </span>
+            <span class="eye-hide" aria-hidden="true" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+            </span>
+          </button>
+        </div>
+      </label>
+      <button type="submit" class="admin-btn">Sign in</button>
+    </form>
+  </div>
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

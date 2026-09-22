@@ -1,0 +1,84 @@
+{{define "admin-order.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main admin-narrow">
+  {{with .Order}}
+  <p class="admin-kicker"><a href="/admin/orders">← Orders</a></p>
+  <h1>{{.Reference}}</h1>
+  {{if $.Flash}}<p class="admin-flash" role="status">{{$.Flash}}</p>{{end}}
+  <p class="muted">Placed {{fmtTime .PlacedAt}}</p>
+
+  <section class="admin-card">
+    <h2>Customer</h2>
+    <dl class="admin-dl">
+      <div>
+        <dt>Name</dt>
+        <dd>{{.CustomerName}}</dd>
+      </div>
+      <div>
+        <dt>Email</dt>
+        <dd><a href="mailto:{{.CustomerEmail}}">{{.CustomerEmail}}</a></dd>
+      </div>
+      <div>
+        <dt>Phone</dt>
+        <dd>
+          <a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a>
+          {{if waMe .CustomerPhone}}
+          · <a href="{{waMe .CustomerPhone}}?text={{urlquery (printf "Hi %s — about your Dilion Pet order %s" .CustomerName .Reference)}}" target="_blank" rel="noopener">WhatsApp</a>
+          {{end}}
+        </dd>
+      </div>
+      <div>
+        <dt>Delivery address</dt>
+        <dd class="admin-address-block">{{.DeliveryAddress}}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="admin-card">
+    <h2>Items</h2>
+    <ul class="admin-lines">
+      {{range .Items}}
+      <li>
+        <span class="admin-line-item">
+          {{if and .Product .Product.ImageURL}}
+          <img src="{{.Product.ImageURL}}" alt="" width="40" height="40">
+          {{end}}
+          {{.Quantity}}× {{if .Product}}{{.Product.Name}}{{else}}item{{end}}
+        </span>
+        <span>{{money .TotalPrice}}</span>
+      </li>
+      {{end}}
+    </ul>
+    <p class="admin-total">Total <strong>{{money .TotalAmount}}</strong></p>
+  </section>
+
+  <section class="admin-card">
+    <h2>Order status</h2>
+    <p class="muted">Current: <strong>{{.Status}}</strong></p>
+    <form method="post" action="/admin/orders/{{.Reference}}/status" class="admin-inline-form">
+      <select name="status">
+        {{range $.OrderStatuses}}
+        <option value="{{.}}" {{if eq $.Order.Status .}}selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+      <button type="submit" class="admin-btn">Save status</button>
+    </form>
+  </section>
+
+  <section class="admin-card">
+    <h2>Payment</h2>
+    <p class="muted">Current: <strong>{{.PaymentStatus}}</strong></p>
+    <form method="post" action="/admin/orders/{{.Reference}}/payment" class="admin-inline-form">
+      <select name="payment">
+        {{range $.PayStatuses}}
+        <option value="{{.}}" {{if eq $.Order.PaymentStatus .}}selected{{end}}>{{.}}</option>
+        {{end}}
+      </select>
+      <button type="submit" class="admin-btn">Save payment</button>
+    </form>
+  </section>
+  {{end}}
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

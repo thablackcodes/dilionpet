@@ -88,15 +88,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	uploadDir := filepath.Join(root, "web", "static", "img", "uploads")
+	_ = os.MkdirAll(uploadDir, 0o755)
+
 	h := &handlers.Handlers{
-		Products: products,
-		Carts:    carts,
-		Orders:   orders,
-		Sessions: sessionManager,
-		Tmpl:     tmpl,
-		TmplDir:  tmplDir,
-		Reload:   cfg.Env != "production",
-		Logger:   logger,
+		Products:  products,
+		Carts:     carts,
+		Orders:    orders,
+		Sessions:  sessionManager,
+		Tmpl:      tmpl,
+		TmplDir:   tmplDir,
+		UploadDir: uploadDir,
+		Reload:    cfg.Env != "production",
+		Logger:    logger,
 	}
 
 	r := chi.NewRouter()
@@ -122,6 +126,27 @@ func main() {
 	r.Get("/orders", h.OrdersPage)
 	r.Post("/orders/lookup", h.OrderLookup)
 	r.Get("/order/{id}", h.OrderConfirm)
+
+	r.Route("/admin", func(ar chi.Router) {
+		ar.Use(handlers.WithAdminConfig(cfg))
+		ar.Get("/login", h.AdminLoginPage)
+		ar.Post("/login", h.AdminLogin)
+		ar.Group(func(pr chi.Router) {
+			pr.Use(appmw.RequireAdmin(sessionManager))
+			pr.Get("/", h.AdminDashboard)
+			pr.Post("/logout", h.AdminLogout)
+			pr.Get("/products", h.AdminProducts)
+			pr.Get("/products/new", h.AdminProductNew)
+			pr.Post("/products", h.AdminProductCreate)
+			pr.Get("/products/{id}/edit", h.AdminProductEdit)
+			pr.Post("/products/{id}", h.AdminProductUpdate)
+			pr.Post("/products/{id}/delete", h.AdminProductDelete)
+			pr.Get("/orders", h.AdminOrders)
+			pr.Get("/orders/{ref}", h.AdminOrderDetail)
+			pr.Post("/orders/{ref}/status", h.AdminOrderStatus)
+			pr.Post("/orders/{ref}/payment", h.AdminOrderPayment)
+		})
+	})
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

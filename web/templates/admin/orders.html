@@ -1,0 +1,81 @@
+{{define "admin-orders.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main">
+  <h1>Orders <span class="muted">({{.Total}})</span></h1>
+  {{if .Flash}}<p class="admin-flash" role="status">{{.Flash}}</p>{{end}}
+
+  <form class="admin-filters" method="get" action="/admin/orders">
+    <input type="search" name="q" value="{{.OrderFilter.Search}}" placeholder="Ref, email, name, phone…">
+    <select name="status">
+      <option value="">All statuses</option>
+      {{range .OrderStatuses}}
+      <option value="{{.}}" {{if eq $.OrderFilter.Status (printf "%s" .)}}selected{{end}}>{{.}}</option>
+      {{end}}
+    </select>
+    <select name="payment">
+      <option value="">All payments</option>
+      {{range .PayStatuses}}
+      <option value="{{.}}" {{if eq $.OrderFilter.Payment (printf "%s" .)}}selected{{end}}>{{.}}</option>
+      {{end}}
+    </select>
+    <button type="submit" class="admin-btn admin-btn-ghost">Filter</button>
+  </form>
+
+  <div class="admin-card-list">
+    {{range .Orders}}
+    <article class="admin-mobile-card">
+      <div class="admin-mobile-card-body">
+        <div class="admin-mobile-card-top">
+          <code>{{.Reference}}</code>
+          <span class="pill">{{.Status}}</span>
+        </div>
+        <h3>{{.CustomerName}}</h3>
+        <p class="muted">{{fmtTime .PlacedAt}} · {{money .TotalAmount}} · {{.PaymentStatus}}</p>
+        <p><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></p>
+        <p class="admin-address">{{.DeliveryAddress}}</p>
+        <div class="admin-mobile-actions">
+          <a class="admin-btn" href="/admin/orders/{{.Reference}}">Open order</a>
+          {{if waMe .CustomerPhone}}
+          <a class="admin-btn admin-btn-ghost" href="{{waMe .CustomerPhone}}" target="_blank" rel="noopener">WhatsApp</a>
+          {{end}}
+        </div>
+      </div>
+    </article>
+    {{else}}
+    <p class="muted">No orders match.</p>
+    {{end}}
+  </div>
+
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr><th>Ref</th><th>When</th><th>Customer</th><th>Phone</th><th>Delivery</th><th>Total</th><th>Status</th><th>Pay</th><th></th></tr>
+      </thead>
+      <tbody>
+        {{range .Orders}}
+        <tr>
+          <td><code>{{.Reference}}</code></td>
+          <td>{{fmtTime .PlacedAt}}</td>
+          <td>
+            <strong>{{.CustomerName}}</strong><br>
+            <span class="muted">{{.CustomerEmail}}</span>
+          </td>
+          <td><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></td>
+          <td class="admin-address">{{.DeliveryAddress}}</td>
+          <td>{{money .TotalAmount}}</td>
+          <td><span class="pill">{{.Status}}</span></td>
+          <td><span class="pill">{{.PaymentStatus}}</span></td>
+          <td><a href="/admin/orders/{{.Reference}}">Open</a></td>
+        </tr>
+        {{else}}
+        <tr><td colspan="9" class="muted">No orders match.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  {{template "admin-pagination-orders" .}}
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

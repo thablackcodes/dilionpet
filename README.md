@@ -17,7 +17,18 @@ Open http://localhost:8080
 
 If you already have `DATABASE_URL` in `.env` (e.g. Render), `make run` / `go run ./cmd/server` uses that. Remote hosts get `sslmode=require` automatically when missing.
 
-Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `APP_ENV`.
+Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `APP_ENV`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+
+## Admin
+
+Open http://localhost:5050/admin/login (or your `PORT`).
+
+Default credentials (override in `.env`):
+
+- **Email:** `Dillonpetkennelandstore@gmail.com`
+- **Password:** `Dilionpet2026` (bcrypt-hashed in memory at startup)
+
+Admin can manage products (create / edit / delete), view all orders by reference, and update order + payment status.
 
 ## Features
 
@@ -26,6 +37,7 @@ Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SEC
 - Stories / testimonials
 - Session cart (cookie + DB), purged after 7 days
 - Guest checkout → order `PENDING` / `UNPAID` (payment later)
+- Admin dashboard for products and orders
 
 ## Store contact (on the site)
 

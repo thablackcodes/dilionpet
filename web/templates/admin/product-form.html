@@ -1,0 +1,75 @@
+{{define "admin-product-form.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main admin-narrow">
+  <h1>{{if .Product.ID}}Edit product{{else}}New product{{end}}</h1>
+  {{if .Error}}<p class="admin-error" role="alert">{{.Error}}</p>{{end}}
+  {{with .Product}}
+  <form class="admin-form" method="post" action="{{if .ID}}/admin/products/{{.ID}}{{else}}/admin/products{{end}}" enctype="multipart/form-data">
+    <label>
+      Name
+      <input name="name" required value="{{.Name}}">
+    </label>
+    <label>
+      Description
+      <textarea name="description" rows="4">{{.Description}}</textarea>
+    </label>
+    <div class="admin-grid-2">
+      <label>
+        Price (₦)
+        <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}">
+      </label>
+      <label>
+        Quantity
+        <input name="quantity" type="number" min="0" step="1" required value="{{.Quantity}}">
+      </label>
+    </div>
+    <div class="admin-grid-2">
+      <label>
+        Category
+        <select name="category" required>
+          {{range $.Categories}}
+          <option value="{{.}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
+          {{end}}
+        </select>
+      </label>
+      <label>
+        Status
+        <select name="status" required>
+          {{range $.Statuses}}
+          <option value="{{.}}" {{if eq $.Product.ProductStatus .}}selected{{end}}>{{.}}</option>
+          {{end}}
+        </select>
+      </label>
+    </div>
+
+    <div class="admin-upload">
+      <p class="admin-upload-label">Product photo</p>
+      <p class="muted admin-upload-hint">Take a photo or pick one from your phone. {{if .ImageURL}}Leave empty to keep the current photo.{{else}}Required for new products.{{end}}</p>
+      <input type="hidden" name="existing_image" value="{{.ImageURL}}">
+      <div class="admin-upload-preview" data-image-preview>
+        {{if .ImageURL}}
+        <img src="{{.ImageURL}}" alt="Current product photo">
+        {{else}}
+        <span class="admin-upload-placeholder">No photo yet</span>
+        {{end}}
+      </div>
+      <label class="admin-upload-btn">
+        <input type="file" name="image" accept="image/*" capture="environment" data-image-input {{if not .ID}}required{{end}}>
+        <span>{{if .ImageURL}}Replace photo{{else}}Choose / take photo{{end}}</span>
+      </label>
+    </div>
+
+    <label class="admin-check">
+      <input type="checkbox" name="featured" value="1" {{if .Featured}}checked{{end}}>
+      Featured on homepage
+    </label>
+    <div class="admin-form-actions">
+      <button type="submit" class="admin-btn">Save</button>
+      <a class="admin-btn admin-btn-ghost" href="/admin/products">Cancel</a>
+    </div>
+  </form>
+  {{end}}
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

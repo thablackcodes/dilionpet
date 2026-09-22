@@ -18,6 +18,10 @@ func TestLoadTemplates(t *testing.T) {
 		"cart.html", "checkout.html", "order.html", "orders.html", "testimonials.html",
 		"product-grid.html", "cart-panel.html", "toast.html", "cart-badge.html",
 		"cart-feedback.html", "rating-widget",
+		"admin-login.html", "admin-dashboard.html", "admin-products.html",
+		"admin-product-form.html", "admin-orders.html", "admin-order.html",
+		"admin-pagination-products", "admin-pagination-orders",
+		"admin-shell-start", "admin-nav", "admin-shell-end",
 		"nav", "footer", "head", "close",
 	} {
 		if tmpl.Lookup(name) == nil {

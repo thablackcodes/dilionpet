@@ -1,0 +1,37 @@
+{{define "admin-shell-start"}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{{.Title}}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/admin.css?v=4">
+  <script src="/static/js/admin.js?v=3" defer></script>
+</head>
+<body class="admin-body">
+{{end}}
+
+{{define "admin-nav"}}
+<header class="admin-nav">
+  <div class="admin-nav-top">
+    <a class="admin-brand" href="/admin">Dilion Pet <span>Admin</span></a>
+    <form method="post" action="/admin/logout" class="admin-logout-form">
+      <button type="submit" class="admin-logout">Log out</button>
+    </form>
+  </div>
+  <nav class="admin-nav-links" aria-label="Admin">
+    <a href="/admin" class="{{if eq .Active "dash"}}is-active{{end}}">Dashboard</a>
+    <a href="/admin/products" class="{{if eq .Active "products"}}is-active{{end}}">Products</a>
+    <a href="/admin/orders" class="{{if eq .Active "orders"}}is-active{{end}}">Orders</a>
+    <a href="/" target="_blank" rel="noopener">Store</a>
+  </nav>
+</header>
+{{end}}
+
+{{define "admin-shell-end"}}
+</body>
+</html>
+{{end}}

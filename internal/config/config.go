@@ -4,18 +4,23 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type Config struct {
-	Port           string
-	DatabaseURL    string
-	SessionSecret  string
-	CartTTL        time.Duration
-	CookieSecure   bool
-	Env            string
+	Port              string
+	DatabaseURL       string
+	SessionSecret     string
+	CartTTL           time.Duration
+	CookieSecure      bool
+	Env               string
+	AdminEmail        string
+	AdminPasswordHash []byte
+	AdminEnabled      bool
 }
 
 func Load() (*Config, error) {
@@ -50,12 +55,41 @@ func Load() (*Config, error) {
 
 	secure := os.Getenv("COOKIE_SECURE") == "true" || env == "production"
 
+	adminEmail := strings.TrimSpace(strings.ToLower(os.Getenv("ADMIN_EMAIL")))
+	if adminEmail == "" {
+		adminEmail = "dillonpetkennelandstore@gmail.com"
+	}
+
+	adminPass := os.Getenv("ADMIN_PASSWORD")
+	if adminPass == "" {
+		adminPass = "Dilionpet2026"
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(adminPass), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("hash admin password: %w", err)
+	}
+
 	return &Config{
-		Port:          port,
-		DatabaseURL:   dbURL,
-		SessionSecret: secret,
-		CartTTL:       time.Duration(cartDays) * 24 * time.Hour,
-		CookieSecure:  secure,
-		Env:           env,
+		Port:              port,
+		DatabaseURL:       dbURL,
+		SessionSecret:     secret,
+		CartTTL:           time.Duration(cartDays) * 24 * time.Hour,
+		CookieSecure:      secure,
+		Env:               env,
+		AdminEmail:        adminEmail,
+		AdminPasswordHash: hash,
+		AdminEnabled:      true,
 	}, nil
+}
+
+func (c *Config) CheckAdmin(email, password string) bool {
+	if !c.AdminEnabled || c.AdminEmail == "" || len(c.AdminPasswordHash) == 0 {
+		return false
+	}
+	email = strings.TrimSpace(strings.ToLower(email))
+	if email != c.AdminEmail {
+		return false
+	}
+	return bcrypt.CompareHashAndPassword(c.AdminPasswordHash, []byte(password)) == nil
 }

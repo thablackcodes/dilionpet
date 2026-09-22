@@ -22,14 +22,15 @@ import (
 )
 
 type Handlers struct {
-	Products *services.ProductService
-	Carts    *services.CartService
-	Orders   *services.OrderService
-	Sessions *scs.SessionManager
-	Tmpl     *template.Template
-	TmplDir  string
-	Reload   bool
-	Logger   *slog.Logger
+	Products  *services.ProductService
+	Carts     *services.CartService
+	Orders    *services.OrderService
+	Sessions  *scs.SessionManager
+	Tmpl      *template.Template
+	TmplDir   string
+	UploadDir string
+	Reload    bool
+	Logger    *slog.Logger
 }
 
 type pageData struct {
@@ -98,6 +99,12 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		"shopQuery": func(f models.ProductFilter, page int) string {
 			return buildShopQuery(f, page)
 		},
+		"adminProductQuery": func(f models.ProductFilter, page int) string {
+			return buildAdminProductQuery(f, page)
+		},
+		"adminOrderQuery": func(f services.AdminOrderFilter, page int) string {
+			return buildAdminOrderQuery(f, page)
+		},
 		"lower": strings.ToLower,
 		"initial": func(s string) string {
 			s = strings.TrimSpace(s)
@@ -136,6 +143,29 @@ func LoadTemplates(dir string) (*template.Template, error) {
 			}
 			return t.Local().Format("2 Jan 2006 · 3:04pm")
 		},
+		"waMe": func(phone string) string {
+			d := digitsOnly(phone)
+			if d == "" {
+				return ""
+			}
+			if strings.HasPrefix(d, "0") && len(d) == 11 {
+				d = "234" + d[1:]
+			}
+			if strings.HasPrefix(d, "234") {
+				return "https://wa.me/" + d
+			}
+			return "https://wa.me/" + d
+		},
+		"telLink": func(phone string) string {
+			d := digitsOnly(phone)
+			if d == "" {
+				return ""
+			}
+			if strings.HasPrefix(d, "0") && len(d) == 11 {
+				d = "234" + d[1:]
+			}
+			return "tel:+" + d
+		},
 		"categoryLabel": func(c models.PetCategory) string {
 			return c.Label()
 		},
@@ -157,12 +187,28 @@ func LoadTemplates(dir string) (*template.Template, error) {
 
 	pattern := filepath.Join(dir, "*.html")
 	partials := filepath.Join(dir, "partials", "*.html")
+	admin := filepath.Join(dir, "admin", "*.html")
 	tmpl, err := template.New("").Funcs(funcMap).ParseGlob(pattern)
 	if err != nil {
 		return nil, err
 	}
-	_, err = tmpl.ParseGlob(partials)
-	return tmpl, err
+	if _, err = tmpl.ParseGlob(partials); err != nil {
+		return nil, err
+	}
+	if _, err = tmpl.ParseGlob(admin); err != nil {
+		return nil, err
+	}
+	return tmpl, nil
+}
+
+func digitsOnly(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 func (h *Handlers) render(w http.ResponseWriter, r *http.Request, name string, data pageData) {
@@ -512,6 +558,45 @@ func buildShopQuery(f models.ProductFilter, page int) string {
 		return "/shop"
 	}
 	return "/shop?" + encoded
+}
+
+func buildAdminProductQuery(f models.ProductFilter, page int) string {
+	q := url.Values{}
+	if page > 1 {
+		q.Set("page", strconv.Itoa(page))
+	}
+	if f.Category != "" {
+		q.Set("category", f.Category)
+	}
+	if f.Search != "" {
+		q.Set("q", f.Search)
+	}
+	encoded := q.Encode()
+	if encoded == "" {
+		return "/admin/products"
+	}
+	return "/admin/products?" + encoded
+}
+
+func buildAdminOrderQuery(f services.AdminOrderFilter, page int) string {
+	q := url.Values{}
+	if page > 1 {
+		q.Set("page", strconv.Itoa(page))
+	}
+	if f.Status != "" {
+		q.Set("status", f.Status)
+	}
+	if f.Payment != "" {
+		q.Set("payment", f.Payment)
+	}
+	if f.Search != "" {
+		q.Set("q", f.Search)
+	}
+	encoded := q.Encode()
+	if encoded == "" {
+		return "/admin/orders"
+	}
+	return "/admin/orders?" + encoded
 }
 
 func defaultTestimonials() []models.Testimonial {

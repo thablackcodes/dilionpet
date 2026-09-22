@@ -1,0 +1,53 @@
+{{define "admin-dashboard.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main">
+  <h1>Dashboard</h1>
+  <div class="admin-stats">
+    <div class="admin-stat">
+      <strong>{{.Stats.Products}}</strong>
+      <span>Products</span>
+    </div>
+    <div class="admin-stat {{if gt .Stats.LowStock 0}}is-warn{{end}}">
+      <strong>{{.Stats.LowStock}}</strong>
+      <span>Low stock (≤5)</span>
+    </div>
+    <div class="admin-stat {{if gt .Stats.PendingOrders 0}}is-warn{{end}}">
+      <strong>{{.Stats.PendingOrders}}</strong>
+      <span>Pending orders</span>
+    </div>
+    <div class="admin-stat {{if gt .Stats.UnpaidOrders 0}}is-warn{{end}}">
+      <strong>{{.Stats.UnpaidOrders}}</strong>
+      <span>Unpaid</span>
+    </div>
+  </div>
+
+  <div class="admin-row-head">
+    <h2>Recent orders</h2>
+    <a href="/admin/orders">All orders →</a>
+  </div>
+  {{if .Orders}}
+  <table class="admin-table">
+    <thead>
+      <tr><th>Ref</th><th>Customer</th><th>Phone</th><th>Total</th><th>Status</th><th>Payment</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{range .Orders}}
+      <tr>
+        <td><code>{{.Reference}}</code></td>
+        <td>{{.CustomerName}}<br><span class="muted">{{.CustomerEmail}}</span></td>
+        <td>{{.CustomerPhone}}</td>
+        <td>{{money .TotalAmount}}</td>
+        <td><span class="pill">{{.Status}}</span></td>
+        <td><span class="pill">{{.PaymentStatus}}</span></td>
+        <td><a href="/admin/orders/{{.Reference}}">Open</a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">No orders yet.</p>
+  {{end}}
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

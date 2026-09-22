@@ -312,3 +312,123 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 	}
 	return items, rows.Err()
 }
+
+type AdminOrderFilter struct {
+	Status  string
+	Payment string
+	Search  string
+	Page    int
+	PerPage int
+}
+
+func (s *OrderService) AdminList(ctx context.Context, f AdminOrderFilter) ([]models.Order, int, error) {
+	if f.Page < 1 {
+		f.Page = 1
+	}
+	if f.PerPage < 1 {
+		f.PerPage = 25
+	}
+	where := []string{"1=1"}
+	args := []any{}
+	i := 1
+	if f.Status != "" {
+		where = append(where, fmt.Sprintf("status = $%d", i))
+		args = append(args, f.Status)
+		i++
+	}
+	if f.Payment != "" {
+		where = append(where, fmt.Sprintf("payment_status = $%d", i))
+		args = append(args, f.Payment)
+		i++
+	}
+	if f.Search != "" {
+		where = append(where, fmt.Sprintf(`(
+			reference ILIKE $%d OR customer_email ILIKE $%d OR customer_name ILIKE $%d OR customer_phone ILIKE $%d
+		)`, i, i, i, i))
+		args = append(args, "%"+f.Search+"%")
+		i++
+	}
+	clause := strings.Join(where, " AND ")
+
+	var total int
+	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE `+clause, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	offset := (f.Page - 1) * f.PerPage
+	args = append(args, f.PerPage, offset)
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`%s
+		WHERE %s
+		ORDER BY placed_at DESC
+		LIMIT $%d OFFSET $%d
+	`, orderSelect, clause, i, i+1), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	list, err := s.scanOrderList(ctx, rows)
+	return list, total, err
+}
+
+func (s *OrderService) UpdateStatus(ctx context.Context, key string, status models.OrderStatus) (*models.Order, error) {
+	switch status {
+	case models.OrderPending, models.OrderAccepted, models.OrderInTransit, models.OrderDelivered:
+	default:
+		return nil, fmt.Errorf("invalid order status")
+	}
+	o, err := s.GetByKey(ctx, key)
+	if err != nil || o == nil {
+		return o, err
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE orders SET status = $2 WHERE id = $1`, o.ID, string(status))
+	if err != nil {
+		return nil, err
+	}
+	o.Status = status
+	return o, nil
+}
+
+func (s *OrderService) UpdatePayment(ctx context.Context, key string, pay models.PaymentStatus) (*models.Order, error) {
+	switch pay {
+	case models.PaymentUnpaid, models.PaymentPaid, models.PaymentRefunded:
+	default:
+		return nil, fmt.Errorf("invalid payment status")
+	}
+	o, err := s.GetByKey(ctx, key)
+	if err != nil || o == nil {
+		return o, err
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE orders SET payment_status = $2 WHERE id = $1`, o.ID, string(pay))
+	if err != nil {
+		return nil, err
+	}
+	o.PaymentStatus = pay
+	return o, nil
+}
+
+func (s *OrderService) CountByStatus(ctx context.Context, status models.OrderStatus) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE status = $1`, string(status)).Scan(&n)
+	return n, err
+}
+
+func (s *OrderService) CountByPayment(ctx context.Context, pay models.PaymentStatus) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE payment_status = $1`, string(pay)).Scan(&n)
+	return n, err
+}
+
+func (s *OrderService) Recent(ctx context.Context, limit int) ([]models.Order, error) {
+	if limit < 1 {
+		limit = 10
+	}
+	rows, err := s.pool.Query(ctx, orderSelect+`
+		ORDER BY placed_at DESC
+		LIMIT $1
+	`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return s.scanOrderList(ctx, rows)
+}

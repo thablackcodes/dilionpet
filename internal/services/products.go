@@ -296,3 +296,112 @@ func scanProducts(rows pgx.Rows) ([]models.Product, error) {
 	}
 	return out, rows.Err()
 }
+
+type ProductInput struct {
+	Name          string
+	Description   string
+	Price         float64
+	Quantity      int
+	Category      models.PetCategory
+	ImageURL      string
+	Featured      bool
+	ProductStatus models.ProductStatus
+}
+
+func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.Product, error) {
+	if err := validateProductInput(in); err != nil {
+		return nil, err
+	}
+	id := uuid.NewString()
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO products (id, name, description, price, quantity, category, image_url, featured, product_status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.ImageURL, in.Featured, string(in.ProductStatus))
+	if err != nil {
+		return nil, err
+	}
+	return s.GetByID(ctx, id)
+}
+
+func (s *ProductService) Update(ctx context.Context, id string, in ProductInput) (*models.Product, error) {
+	if err := validateProductInput(in); err != nil {
+		return nil, err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE products
+		SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
+		    image_url = $7, featured = $8, product_status = $9
+		WHERE id = $1
+	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.ImageURL, in.Featured, string(in.ProductStatus))
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, nil
+	}
+	return s.GetByID(ctx, id)
+}
+
+var ErrProductInOrders = errors.New("product appears on past orders")
+
+func (s *ProductService) Delete(ctx context.Context, id string) error {
+	var used bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM order_items WHERE product_id = $1)
+	`, id).Scan(&used); err != nil {
+		return err
+	}
+	if used {
+		return ErrProductInOrders
+	}
+	tag, err := s.pool.Exec(ctx, `DELETE FROM products WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+func (s *ProductService) Count(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM products`).Scan(&n)
+	return n, err
+}
+
+func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int, error) {
+	if threshold < 0 {
+		threshold = 5
+	}
+	var n int
+	err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM products
+		WHERE quantity <= $1 AND product_status = 'AVAILABLE'
+	`, threshold).Scan(&n)
+	return n, err
+}
+
+func validateProductInput(in ProductInput) error {
+	if strings.TrimSpace(in.Name) == "" {
+		return fmt.Errorf("name is required")
+	}
+	if in.Price < 0 {
+		return fmt.Errorf("price must be ≥ 0")
+	}
+	if in.Quantity < 0 {
+		return fmt.Errorf("quantity must be ≥ 0")
+	}
+	switch in.Category {
+	case models.CategoryFood, models.CategoryToys, models.CategoryAccessories,
+		models.CategoryGrooming, models.CategoryHealthcare, models.CategoryBedding, models.CategoryTraining:
+	default:
+		return fmt.Errorf("invalid category")
+	}
+	switch in.ProductStatus {
+	case models.StatusAvailable, models.StatusSold, models.StatusOutOfStock:
+	default:
+		return fmt.Errorf("invalid status")
+	}
+	return nil
+}
