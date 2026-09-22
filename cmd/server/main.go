@@ -113,11 +113,14 @@ func main() {
 	r.Get("/", h.Home)
 	r.Get("/shop", h.Shop)
 	r.Get("/products/{id}", h.ProductDetail)
+	r.Post("/products/{id}/rate", h.RateProduct)
 	r.Get("/about", h.About)
 	r.Get("/stories", h.Testimonials)
 	r.Get("/cart", h.CartPage)
 	r.Get("/checkout", h.CheckoutPage)
 	r.Post("/checkout", h.PlaceOrder)
+	r.Get("/orders", h.OrdersPage)
+	r.Post("/orders/lookup", h.OrderLookup)
 	r.Get("/order/{id}", h.OrderConfirm)
 
 	srv := &http.Server{

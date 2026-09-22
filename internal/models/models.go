@@ -80,6 +80,9 @@ type Product struct {
 	ImageURL      string
 	Featured      bool
 	CreatedAt     time.Time
+	RatingAvg     float64 // 0 when no ratings yet
+	RatingCount   int
+	MyRating      int // current guest session's stars, 0 if none
 }
 
 type Cart struct {
@@ -124,6 +127,7 @@ func (i CartItem) LineTotal() float64 {
 
 type Order struct {
 	ID              string
+	Reference       string
 	SessionID       string
 	CustomerName    string
 	CustomerEmail   string

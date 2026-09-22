@@ -49,6 +49,59 @@
   reveal();
   window.addEventListener("scroll", reveal, { passive: true });
 
+  const promo = document.querySelector("[data-promo]");
+  if (promo) {
+    const copy = promo.querySelector(".promo-copy");
+    const eyebrow = promo.querySelector("[data-promo-eyebrow]");
+    const title = promo.querySelector("[data-promo-title]");
+    const body = promo.querySelector("[data-promo-body]");
+    const slides = [
+      {
+        eyebrow: "Still picking?",
+        title: "We’ll help you choose.",
+        body: "Send a quick WhatsApp — breed, size, or a photo — and we’ll suggest what fits.",
+      },
+      {
+        eyebrow: "New to the shelf?",
+        title: "Start with what they eat.",
+        body: "Tell us your dog’s age and size — we’ll point you to a bag that makes sense.",
+      },
+      {
+        eyebrow: "Treat run?",
+        title: "We’ve got the good stuff.",
+        body: "From chews to beds — ping us if you want a fast shortlist before you buy.",
+      },
+      {
+        eyebrow: "Restock day",
+        title: "Ask what’s in again.",
+        body: "Message for what’s back on the shelf — no guessing, no wasted trip.",
+      },
+      {
+        eyebrow: "Not sure on size?",
+        title: "Send a pic. Sorted.",
+        body: "Collars, beds, bowls — a photo goes a long way. We’ll reply with options.",
+      },
+    ];
+    let i = 0;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const apply = () => {
+      const s = slides[i % slides.length];
+      if (eyebrow) eyebrow.textContent = s.eyebrow;
+      if (title) title.textContent = s.title;
+      if (body) body.textContent = s.body;
+    };
+    if (!reduce && eyebrow && title && body) {
+      setInterval(() => {
+        copy?.classList.add("is-fading");
+        window.setTimeout(() => {
+          i += 1;
+          apply();
+          copy?.classList.remove("is-fading");
+        }, 320);
+      }, 4500);
+    }
+  }
+
   const marquees = document.querySelectorAll("[data-marquee] .testimonial-marquee-track");
   if (marquees.length && "IntersectionObserver" in window) {
     const io = new IntersectionObserver(

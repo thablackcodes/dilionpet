@@ -1,0 +1,32 @@
+{{define "rating-widget"}}
+{{with .Product}}
+<div class="rate-widget" id="rate-widget">
+  <p class="product-rating-summary">
+    {{if gt .RatingCount 0}}
+      <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
+      <span class="rating-count">{{printf "%.1f" .RatingAvg}} · {{ratingLabel .RatingCount}}</span>
+    {{else}}
+      <span class="stars stars-empty" aria-hidden="true">☆☆☆☆☆</span>
+      <span class="rating-count">No ratings yet</span>
+    {{end}}
+  </p>
+  <div class="rate-row">
+    <span class="rate-label">{{if gt .MyRating 0}}Your rating{{else}}Rate this{{end}}</span>
+    <div class="rate-stars" role="group" aria-label="Rate this product">
+      {{$p := .}}
+      {{range seq 5}}
+      <button
+        type="button"
+        class="rate-star{{if ge $p.MyRating .}} is-on{{end}}"
+        aria-label="{{.}} star{{if ne . 1}}s{{end}}"
+        hx-post="/products/{{$p.ID}}/rate"
+        hx-vals='{"stars":{{.}}}'
+        hx-target="#rate-widget"
+        hx-swap="outerHTML"
+      >★</button>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+{{end}}

@@ -2,20 +2,22 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="order-page">
+<main class="order-page"{{with .Order}} data-order-id="{{.Reference}}"{{end}}>
   <header class="page-banner">
     <div class="page-banner-inner">
       <p class="brand-mark">Dilion Pet</p>
       <h1>Order received</h1>
-      <p class="lede">Thanks {{.Order.CustomerName}}. We have your order and will follow up about payment and delivery.</p>
+      <p class="lede">Thanks {{.Order.CustomerName}}. Save your reference below — quote it if you WhatsApp or email us.</p>
     </div>
   </header>
 
   <div class="page">
     {{with .Order}}
     <section class="order-card">
-      <p class="eyebrow">Order {{.ID}}</p>
+      <p class="eyebrow">Order reference</p>
+      <p class="order-ref">{{.Reference}}</p>
       <p>Status: {{.Status}} · Payment: {{.PaymentStatus}}</p>
+      <p class="order-when">{{fmtTime .PlacedAt}}</p>
       <p>{{.CustomerEmail}} · {{.CustomerPhone}}</p>
       <p>{{.DeliveryAddress}}</p>
       <ul class="order-items">
@@ -31,10 +33,14 @@
     {{end}}
 
     <p class="section-cta">
-      Questions? <a href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">WhatsApp {{.Contact.WhatsApp}}</a>
-      or email <a href="mailto:{{.Contact.Email}}">{{.Contact.Email}}</a>.
+      <a class="btn btn-primary" href="/orders">See your orders</a>
+      <a class="btn btn-ghost" href="/shop">Keep shopping</a>
     </p>
-    <p class="section-cta"><a class="btn btn-ghost" href="/shop">Keep shopping</a></p>
+    <p class="section-cta">
+      Questions? Quote <strong>{{.Order.Reference}}</strong> on
+      <a href="{{.Contact.WhatsAppLink}}?text={{urlquery (printf "Hi Dilion Pet — order %s" .Order.Reference)}}" target="_blank" rel="noopener">WhatsApp</a>
+      or email <a href="mailto:{{.Contact.Email}}?subject={{urlquery (printf "Order %s" .Order.Reference)}}">{{.Contact.Email}}</a>.
+    </p>
   </div>
 </main>
 

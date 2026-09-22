@@ -53,6 +53,7 @@ type pageData struct {
 	FormPhone    string
 	FormAddress  string
 	ClearCart    bool
+	Orders       []models.Order
 	Testimonials []models.Testimonial
 	Contact      models.ContactInfo
 	Year         int
@@ -105,6 +106,35 @@ func LoadTemplates(dir string) (*template.Template, error) {
 			}
 			r := []rune(s)
 			return strings.ToUpper(string(r[0]))
+		},
+		"stars": func(avg float64) string {
+			n := int(math.Round(avg))
+			if n < 0 {
+				n = 0
+			}
+			if n > 5 {
+				n = 5
+			}
+			return strings.Repeat("★", n) + strings.Repeat("☆", 5-n)
+		},
+		"ratingLabel": func(count int) string {
+			if count == 1 {
+				return "1 rating"
+			}
+			return fmt.Sprintf("%d ratings", count)
+		},
+		"shortID": func(id string) string {
+			id = strings.TrimSpace(id)
+			if len(id) > 8 {
+				return strings.ToUpper(id[:8])
+			}
+			return strings.ToUpper(id)
+		},
+		"fmtTime": func(t time.Time) string {
+			if t.IsZero() {
+				return ""
+			}
+			return t.Local().Format("2 Jan 2006 · 3:04pm")
 		},
 		"categoryLabel": func(c models.PetCategory) string {
 			return c.Label()
@@ -221,11 +251,45 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	my, err := h.Products.GetMyRating(r.Context(), id, middleware.GuestID(r))
+	if err != nil {
+		h.Logger.Error("my rating", "err", err)
+	} else {
+		p.MyRating = my
+	}
 	h.render(w, r, "product.html", pageData{
 		Title:     p.Name + " — Dilion Pet",
 		ActiveNav: "shop",
 		Product:   p,
 	})
+}
+
+func (h *Handlers) RateProduct(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	stars, _ := strconv.Atoi(r.FormValue("stars"))
+	p, err := h.Products.Rate(r.Context(), id, middleware.GuestID(r), stars)
+	if err == services.ErrInvalidRating {
+		http.Error(w, "invalid rating", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		h.Logger.Error("rate product", "err", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	if p == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if h.isHTMX(r) {
+		h.render(w, r, "rating-widget", pageData{Product: p})
+		return
+	}
+	http.Redirect(w, r, "/products/"+id, http.StatusSeeOther)
 }
 
 func (h *Handlers) About(w http.ResponseWriter, r *http.Request) {
@@ -325,20 +389,74 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	http.Redirect(w, r, "/order/"+order.ID, http.StatusSeeOther)
+	http.Redirect(w, r, "/order/"+order.Reference, http.StatusSeeOther)
 }
 
 func (h *Handlers) OrderConfirm(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	order, err := h.Orders.GetByID(r.Context(), id)
+	order, err := h.Orders.GetByKey(r.Context(), id)
 	if err != nil || order == nil {
 		http.NotFound(w, r)
 		return
 	}
 	h.render(w, r, "order.html", pageData{
 		Title:     "Order confirmed — Dilion Pet",
+		ActiveNav: "orders",
 		Order:     order,
 		ClearCart: true,
+	})
+}
+
+func (h *Handlers) OrdersPage(w http.ResponseWriter, r *http.Request) {
+	orders, err := h.Orders.ListBySession(r.Context(), middleware.GuestID(r))
+	if err != nil {
+		h.Logger.Error("list orders", "err", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	h.render(w, r, "orders.html", pageData{
+		Title:     "Your orders — Dilion Pet",
+		ActiveNav: "orders",
+		Orders:    orders,
+	})
+}
+
+func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	email := strings.TrimSpace(r.FormValue("email"))
+	found, err := h.Orders.LookupByEmail(r.Context(), email)
+	if err != nil {
+		h.Logger.Error("lookup order", "err", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	if len(found) == 0 {
+		sessionOrders, listErr := h.Orders.ListBySession(r.Context(), middleware.GuestID(r))
+		if listErr != nil {
+			h.Logger.Error("list orders", "err", listErr)
+		}
+		h.render(w, r, "orders.html", pageData{
+			Title:     "Your orders — Dilion Pet",
+			ActiveNav: "orders",
+			Orders:    sessionOrders,
+			Error:     "No orders found for that email. Double-check the address you used at checkout.",
+			FormEmail: email,
+		})
+		return
+	}
+	if len(found) == 1 {
+		http.Redirect(w, r, "/order/"+found[0].Reference, http.StatusSeeOther)
+		return
+	}
+	h.render(w, r, "orders.html", pageData{
+		Title:     "Your orders — Dilion Pet",
+		ActiveNav: "orders",
+		Orders:    found,
+		Flash:     "Showing orders for " + email + ".",
+		FormEmail: email,
 	})
 }
 

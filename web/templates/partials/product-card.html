@@ -16,7 +16,14 @@
     <p class="eyebrow">{{categoryLabel .Category}}</p>
     <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
     <p class="price">{{money .Price}}</p>
-    <p class="card-rating" aria-hidden="true"><span class="stars">★★★★★</span> <span class="rating-count">(12)</span></p>
+    {{if gt .RatingCount 0}}
+    <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
+      <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
+      <span class="rating-count">({{.RatingCount}})</span>
+    </p>
+    {{else}}
+    <p class="card-rating card-rating-empty"><span class="rating-count">No ratings yet</span></p>
+    {{end}}
     <button type="button"
             class="btn btn-ghost btn-add"
             data-add-cart

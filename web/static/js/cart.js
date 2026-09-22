@@ -4,6 +4,7 @@
  */
 (() => {
   const KEY = "dilionpet_cart_v1";
+  const ORDERS_KEY = "dilionpet_orders_v1";
   const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
   const money = (n) => {
@@ -289,6 +290,20 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     if (document.body.dataset.clearCart === "1") clear();
+    const orderRoot = document.querySelector("[data-order-id]");
+    if (orderRoot?.dataset.orderId) {
+      try {
+        const raw = localStorage.getItem(ORDERS_KEY);
+        const list = raw ? JSON.parse(raw) : [];
+        const ids = Array.isArray(list) ? list : [];
+        if (!ids.includes(orderRoot.dataset.orderId)) {
+          ids.unshift(orderRoot.dataset.orderId);
+          localStorage.setItem(ORDERS_KEY, JSON.stringify(ids.slice(0, 40)));
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     renderBadge();
     bindAddButtons();
     renderCartPage();

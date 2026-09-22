@@ -23,6 +23,7 @@
         <p class="eyebrow">{{categoryLabel .Category}}</p>
         <h1>{{.Name}}</h1>
         <p class="price">{{money .Price}}</p>
+        {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
         <p class="stock">{{if eq .ProductStatus "AVAILABLE"}}{{.Quantity}} in stock{{else}}Currently unavailable{{end}}</p>
         {{if eq .ProductStatus "AVAILABLE"}}

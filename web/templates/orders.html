@@ -1,0 +1,63 @@
+{{define "orders.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="orders-page">
+  <header class="page-banner page-banner-slim">
+    <div class="page-banner-inner">
+      <p class="brand-mark">Dilion Pet</p>
+      <h1>Your orders</h1>
+      <p class="lede">Orders from this browser show up here. Shopping on another device? Look them up with the email you used at checkout.</p>
+    </div>
+  </header>
+
+  <div class="page">
+    {{if .Error}}
+    <p class="form-error" role="alert">{{.Error}}</p>
+    {{end}}
+    {{if .Flash}}
+    <p class="form-flash" role="status">{{.Flash}}</p>
+    {{end}}
+
+    {{if .Orders}}
+    <section class="orders-list" aria-label="Your orders">
+      {{range .Orders}}
+      <a class="order-list-card" href="/order/{{.Reference}}">
+        <div>
+          <p class="eyebrow">{{.Reference}}</p>
+          <p class="order-list-meta">{{fmtTime .PlacedAt}}</p>
+          <p class="order-list-items">
+            {{range $i, $it := .Items}}{{if $i}}, {{end}}{{$it.Quantity}}× {{if $it.Product}}{{$it.Product.Name}}{{else}}item{{end}}{{end}}
+          </p>
+        </div>
+        <div class="order-list-side">
+          <strong>{{money .TotalAmount}}</strong>
+          <span class="order-status">{{.Status}}</span>
+        </div>
+      </a>
+      {{end}}
+    </section>
+    {{else}}
+    <section class="orders-empty">
+      <p>No orders on this browser yet.</p>
+      <p><a class="btn btn-primary" href="/shop">Browse the shelf</a></p>
+    </section>
+    {{end}}
+
+    <section class="order-lookup">
+      <h2>Find an order</h2>
+      <p>Enter the email you used at checkout — we’ll pull up anything under it.</p>
+      <form class="order-lookup-form" method="post" action="/orders/lookup">
+        <label>
+          Email
+          <input type="email" name="email" required value="{{.FormEmail}}" autocomplete="email" placeholder="you@email.com">
+        </label>
+        <button type="submit" class="btn btn-primary">Find my orders</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

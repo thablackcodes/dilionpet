@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -11,6 +12,20 @@ import (
 
 	"github.com/pipthablack/dilionpet/internal/models"
 )
+
+var ErrInvalidRating = errors.New("rating must be 1–5")
+
+const productSelect = `
+	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
+	       p.category, COALESCE(p.image_url,''), p.featured, p.created_at,
+	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
+	FROM products p
+	LEFT JOIN (
+		SELECT product_id, AVG(stars)::float8 AS avg_stars, COUNT(*)::int AS cnt
+		FROM product_ratings
+		GROUP BY product_id
+	) r ON r.product_id = p.id
+`
 
 type ProductService struct {
 	pool *pgxpool.Pool
@@ -33,22 +48,22 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 	i := 1
 
 	if f.Category != "" {
-		where = append(where, fmt.Sprintf("category = $%d", i))
+		where = append(where, fmt.Sprintf("p.category = $%d", i))
 		args = append(args, f.Category)
 		i++
 	}
 	if f.Search != "" {
-		where = append(where, fmt.Sprintf("(name ILIKE $%d OR COALESCE(description,'') ILIKE $%d)", i, i))
+		where = append(where, fmt.Sprintf("(p.name ILIKE $%d OR COALESCE(p.description,'') ILIKE $%d)", i, i))
 		args = append(args, "%"+f.Search+"%")
 		i++
 	}
 	if f.MinPrice != nil {
-		where = append(where, fmt.Sprintf("price >= $%d", i))
+		where = append(where, fmt.Sprintf("p.price >= $%d", i))
 		args = append(args, *f.MinPrice)
 		i++
 	}
 	if f.MaxPrice != nil {
-		where = append(where, fmt.Sprintf("price <= $%d", i))
+		where = append(where, fmt.Sprintf("p.price <= $%d", i))
 		args = append(args, *f.MaxPrice)
 		i++
 	}
@@ -56,21 +71,18 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 	clause := strings.Join(where, " AND ")
 
 	var total int
-	countQ := "SELECT COUNT(*) FROM products WHERE " + clause
+	countQ := "SELECT COUNT(*) FROM products p WHERE " + clause
 	if err := s.pool.QueryRow(ctx, countQ, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	offset := (f.Page - 1) * f.PerPage
 	args = append(args, f.PerPage, offset)
-	listQ := fmt.Sprintf(`
-		SELECT id, name, COALESCE(description,''), product_status, price, quantity,
-		       category, COALESCE(image_url,''), featured, created_at
-		FROM products
+	listQ := fmt.Sprintf(`%s
 		WHERE %s
-		ORDER BY featured DESC, name ASC
+		ORDER BY p.featured DESC, p.name ASC
 		LIMIT $%d OFFSET $%d
-	`, clause, i, i+1)
+	`, productSelect, clause, i, i+1)
 
 	rows, err := s.pool.Query(ctx, listQ, args...)
 	if err != nil {
@@ -86,12 +98,9 @@ func (s *ProductService) Featured(ctx context.Context, limit int) ([]models.Prod
 	if limit < 1 {
 		limit = 4
 	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, COALESCE(description,''), product_status, price, quantity,
-		       category, COALESCE(image_url,''), featured, created_at
-		FROM products
-		WHERE featured = TRUE AND product_status = 'AVAILABLE'
-		ORDER BY created_at DESC
+	rows, err := s.pool.Query(ctx, productSelect+`
+		WHERE p.featured = TRUE AND p.product_status = 'AVAILABLE'
+		ORDER BY p.created_at DESC
 		LIMIT $1
 	`, limit)
 	if err != nil {
@@ -102,16 +111,61 @@ func (s *ProductService) Featured(ctx context.Context, limit int) ([]models.Prod
 }
 
 func (s *ProductService) GetByID(ctx context.Context, id string) (*models.Product, error) {
-	row := s.pool.QueryRow(ctx, `
-		SELECT id, name, COALESCE(description,''), product_status, price, quantity,
-		       category, COALESCE(image_url,''), featured, created_at
-		FROM products WHERE id = $1
-	`, id)
+	row := s.pool.QueryRow(ctx, productSelect+` WHERE p.id = $1`, id)
 	p, err := scanProduct(row)
 	if err == pgx.ErrNoRows {
 		return nil, nil
 	}
 	return p, err
+}
+
+func (s *ProductService) GetMyRating(ctx context.Context, productID, sessionID string) (int, error) {
+	if productID == "" || sessionID == "" {
+		return 0, nil
+	}
+	var stars int
+	err := s.pool.QueryRow(ctx, `
+		SELECT stars FROM product_ratings WHERE product_id = $1 AND session_id = $2
+	`, productID, sessionID).Scan(&stars)
+	if err == pgx.ErrNoRows {
+		return 0, nil
+	}
+	return stars, err
+}
+
+// Rate upserts a guest session rating for a product and returns fresh aggregates.
+func (s *ProductService) Rate(ctx context.Context, productID, sessionID string, stars int) (*models.Product, error) {
+	if stars < 1 || stars > 5 {
+		return nil, ErrInvalidRating
+	}
+	if productID == "" || sessionID == "" {
+		return nil, ErrInvalidRating
+	}
+
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE id = $1)`, productID).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, nil
+	}
+
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO product_ratings (id, product_id, session_id, stars)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (product_id, session_id)
+		DO UPDATE SET stars = EXCLUDED.stars, updated_at = NOW()
+	`, uuid.NewString(), productID, sessionID, stars)
+	if err != nil {
+		return nil, err
+	}
+
+	p, err := s.GetByID(ctx, productID)
+	if err != nil || p == nil {
+		return p, err
+	}
+	p.MyRating = stars
+	return p, nil
 }
 
 // SeedIfEmpty ensures the demo catalog exists: inserts any missing products by name
@@ -221,6 +275,7 @@ func scanProduct(row scannable) (*models.Product, error) {
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity,
 		&category, &p.ImageURL, &p.Featured, &p.CreatedAt,
+		&p.RatingAvg, &p.RatingCount,
 	)
 	if err != nil {
 		return nil, err
