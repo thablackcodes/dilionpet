@@ -40,7 +40,7 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 		f.Page = 1
 	}
 	if f.PerPage < 1 {
-		f.PerPage = 12
+		f.PerPage = 15
 	}
 
 	where := []string{"1=1"}
@@ -226,7 +226,7 @@ func demoCatalog() []models.Product {
 		// Accessories
 		{Name: "Trail Leash — Olive Weave", Description: "Soft-hand nylon leash with brass hardware. Six-foot everyday companion.", Price: 12500, Quantity: 55, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1601758228041-f3b2795255f1?w=800&q=80", Featured: true},
 		{Name: "Harness — Trail Fit", Description: "Padded chest harness with reflective trim for dawn walks.", Price: 18500, Quantity: 40, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1544568100-847a948585b9?w=800&q=80", Featured: false},
-		{Name: "Classic Collar — Black & Gold", Description: "Adjustable nylon collar with yellow stitch detail. Dilion Pet colours.", Price: 6500, Quantity: 70, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80", Featured: true},
+		{Name: "Classic Collar — Black & Gold", Description: "Adjustable nylon collar with yellow stitch detail. DPK Petstore colours.", Price: 6500, Quantity: 70, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80", Featured: true},
 		{Name: "Retractable Walk Lead 5m", Description: "One-hand brake lead for pavement strolls around Mayfair.", Price: 14000, Quantity: 42, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&q=80", Featured: false},
 		{Name: "ID Tag Engraving Kit", Description: "Bone-shaped tag plus spare split rings for name and WhatsApp number.", Price: 3500, Quantity: 100, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1450778869180-41d0601e046e?w=800&q=80", Featured: false},
 		{Name: "Travel Water Bottle & Bowl", Description: "Portable bottle with flip bowl lid for hot Ile-Ife afternoons.", Price: 9500, Quantity: 50, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1601758125946-6ec2ef9d6e8a?w=800&q=80", Featured: false},

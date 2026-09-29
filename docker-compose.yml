@@ -1,14 +1,112 @@
+# Production stack. Values come from the environment or a .env file next to this file.
+# Required: POSTGRES_PASSWORD, SESSION_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD.
+# Passwords must be URL-safe (no @ : / #).
+
+name: dpk-petstore
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
+    init: true
+    shm_size: 256mb
+    stop_grace_period: 30s
     environment:
-      POSTGRES_USER: dilionpet
-      POSTGRES_PASSWORD: dilionpet
-      POSTGRES_DB: dilionpet
-    ports:
-      - "5433:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-dilionpet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-dilionpet}
     volumes:
-      - dilionpet_pg:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    logging: *logging
+    labels:
+      - autoheal=true
+
+  app:
+    build: .
+    image: dpk-petstore:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-dilionpet}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dilionpet}?sslmode=disable
+      PORT: "8080"
+      APP_ENV: production
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      CART_TTL_DAYS: ${CART_TTL_DAYS:-7}
+    volumes:
+      - uploads:/app/web/static/img/uploads
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    logging: *logging
+    labels:
+      - autoheal=true
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    init: true
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-dilionpet}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-dilionpet}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-21600}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+      - uploads:/uploads:ro
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+
+  # Restarts app or Postgres when a health check stays failed (a crash already restarts via unless-stopped).
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: "30"
+      AUTOHEAL_START_PERIOD: "60"
+      AUTOHEAL_DEFAULT_STOP_TIMEOUT: "20"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging: *logging
+
+networks:
+  backend:
 
 volumes:
-  dilionpet_pg:
+  pgdata:
+  uploads:

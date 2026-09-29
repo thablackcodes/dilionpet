@@ -96,7 +96,7 @@ func (h *Handlers) AdminLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin", http.StatusSeeOther)
 		return
 	}
-	h.adminRender(w, r, "admin-login.html", adminData{Title: "Admin login — Dilion Pet"})
+	h.adminRender(w, r, "admin-login.html", adminData{Title: "Admin login — DPK Petstore"})
 }
 
 func (h *Handlers) AdminLogin(w http.ResponseWriter, r *http.Request) {
@@ -109,7 +109,7 @@ func (h *Handlers) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	cfg := adminCfg(r)
 	if cfg == nil || !cfg.CheckAdmin(email, pass) {
 		h.adminRender(w, r, "admin-login.html", adminData{
-			Title:     "Admin login — Dilion Pet",
+			Title:     "Admin login — DPK Petstore",
 			Error:     "Wrong email or password.",
 			FormEmail: email,
 		})
@@ -136,7 +136,7 @@ func (h *Handlers) AdminDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.adminRender(w, r, "admin-dashboard.html", adminData{
-		Title:  "Admin — Dilion Pet",
+		Title:  "Admin — DPK Petstore",
 		Active: "dash",
 		Orders: recent,
 		Stats: adminStats{

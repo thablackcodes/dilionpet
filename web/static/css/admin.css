@@ -1,11 +1,13 @@
 :root {
   --ink: #3d3d3d;
   --muted: #8a8a8a;
-  --line: #eee8da;
-  --bg: #fffdf6;
+  --line: #e4ebf4;
+  --bg: #f6f8fb;
   --surface: #ffffff;
-  --yellow: #ffe566;
-  --yellow-soft: #fffbeb;
+  --brand: #204478;
+  --brand-mid: #2d5d96;
+  --yellow: var(--brand);
+  --yellow-soft: #e8eef6;
   --black: #222222;
   --font-display: "Fraunces", Georgia, serif;
   --font-body: "Outfit", system-ui, sans-serif;
@@ -51,7 +53,7 @@ a:hover { color: #555; }
 }
 
 .admin-brand span {
-  color: var(--yellow);
+  color: #c5d6ee;
   font-size: 0.8rem;
   margin-left: 0.35rem;
 }
@@ -80,8 +82,8 @@ a:hover { color: #555; }
 
 .admin-nav-links a.is-active,
 .admin-nav-links a:hover {
-  color: var(--black);
-  background: var(--yellow);
+  color: #fff;
+  background: var(--brand);
 }
 
 .admin-logout {
@@ -96,7 +98,7 @@ a:hover { color: #555; }
   cursor: pointer;
 }
 
-.admin-logout:hover { border-color: var(--yellow); color: var(--yellow); }
+.admin-logout:hover { border-color: #c5d6ee; color: #c5d6ee; }
 
 .admin-main {
   width: min(100% - 1.5rem, 72rem);
@@ -390,7 +392,7 @@ a:hover { color: #555; }
   color: var(--black);
 }
 
-.pill-yellow { background: var(--yellow); }
+.pill-yellow { background: var(--brand); color: #fff; }
 
 .admin-filters input,
 .admin-filters select,
@@ -452,7 +454,7 @@ a:hover { color: #555; }
   cursor: pointer;
 }
 
-.admin-btn:hover { background: #333; color: var(--yellow) !important; }
+.admin-btn:hover { background: var(--brand-mid); color: #fff !important; }
 
 .admin-btn-ghost {
   background: transparent;
@@ -625,8 +627,8 @@ button.linkish {
   align-items: center;
   padding: 0.55rem 1rem;
   border-radius: 0.65rem;
-  background: var(--yellow);
-  color: var(--black);
+  background: var(--brand);
+  color: #fff;
   font-weight: 600;
   font-size: 0.9rem;
 }
@@ -708,8 +710,9 @@ button.linkish {
 }
 
 .admin-pagination a.is-active {
-  background: var(--yellow);
-  border-color: var(--yellow);
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
 }
 
 .admin-pagination a:hover {

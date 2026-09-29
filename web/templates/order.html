@@ -5,7 +5,7 @@
 <main class="order-page"{{with .Order}} data-order-id="{{.Reference}}"{{end}}>
   <header class="page-banner">
     <div class="page-banner-inner">
-      <p class="brand-mark">Dilion Pet</p>
+      <p class="brand-mark">DPK Petstore</p>
       <h1>Order received</h1>
       <p class="lede">Thanks {{.Order.CustomerName}}. Save your reference below — quote it if you WhatsApp or email us.</p>
     </div>
@@ -38,7 +38,7 @@
     </p>
     <p class="section-cta">
       Questions? Quote <strong>{{.Order.Reference}}</strong> on
-      <a href="{{.Contact.WhatsAppLink}}?text={{urlquery (printf "Hi Dilion Pet — order %s" .Order.Reference)}}" target="_blank" rel="noopener">WhatsApp</a>
+      <a href="{{.Contact.WhatsAppLink}}?text={{urlquery (printf "Hi DPK Petstore — order %s" .Order.Reference)}}" target="_blank" rel="noopener">WhatsApp</a>
       or email <a href="mailto:{{.Contact.Email}}?subject={{urlquery (printf "Order %s" .Order.Reference)}}">{{.Contact.Email}}</a>.
     </p>
   </div>

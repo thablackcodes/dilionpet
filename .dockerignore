@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.vscode
+.env
+.env.*
+tmp
+temp
+*.md
+Dockerfile
+docker-compose.yml
+.DS_Store
+**/*_test.go

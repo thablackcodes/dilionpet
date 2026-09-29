@@ -2,8 +2,8 @@
 <footer class="site-footer">
   <div class="footer-grid">
     <div class="footer-brand">
-      <p class="brand">Dilion Pet</p>
-      <p>Food, gear, and everyday care for dogs who deserve better than “whatever’s left on the shelf.”</p>
+      <p class="brand"><img class="brand-logo" src="/static/img/logo.png?v=1" alt="" width="32" height="30"> DPK Petstore</p>
+      <p>Food, gear, and everyday care for every pet in the house.</p>
     </div>
     <div class="footer-links">
       <p class="footer-heading">Shop</p>
@@ -14,28 +14,23 @@
       <a href="/shop?category=BEDDING">Beds</a>
     </div>
     <div class="footer-links">
-      <p class="footer-heading">Customer care</p>
-      <a href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">WhatsApp us</a>
-      <a href="mailto:{{.Contact.Email}}">Email</a>
-      <a href="/orders">Your orders</a>
-      <a href="/about#locations">Store maps</a>
-      <a href="/cart">Cart</a>
-    </div>
-    <div class="footer-links">
-      <p class="footer-heading">About</p>
+      <p class="footer-heading">Visit</p>
       <a href="/about">Our story</a>
       <a href="/stories">Stories</a>
       <a href="/about#locations">Mayfair</a>
       <a href="/about#locations">Aladanla</a>
+      <a href="/orders">Your orders</a>
     </div>
-    <div class="footer-newsletter">
-      <p class="footer-heading">Stay in the loop</p>
-      <p class="footer-note">Restocks, walk tips, and the odd treat recommendation — just a message away.</p>
-      <a class="footer-mail-btn" href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">Chat with us →</a>
+    <div class="footer-links footer-talk">
+      <p class="footer-heading">Talk to us</p>
+      <p class="footer-note">Email or WhatsApp. We answer both, usually the same day.</p>
+      <a href="mailto:{{.Contact.Email}}">{{.Contact.Email}}</a>
+      <a href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I need a hand with something for my pet."}}" target="_blank" rel="noopener">WhatsApp {{.Contact.WhatsApp}}</a>
+      <a class="footer-mail-btn" href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I need a hand with something for my pet."}}" target="_blank" rel="noopener">Chat with us →</a>
     </div>
   </div>
   <div class="footer-bottom">
-    <p class="footer-copy">&copy; {{.Year}} Dilion Pet</p>
+    <p class="footer-copy">&copy; {{.Year}} DPK Petstore</p>
     <p class="footer-legal"><a href="/about">About</a> · <a href="/stories">Stories</a></p>
   </div>
 </footer>

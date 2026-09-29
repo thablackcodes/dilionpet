@@ -155,7 +155,7 @@ func main() {
 	}
 
 	go func() {
-		logger.Info("Dilion Pet listening", "addr", srv.Addr)
+		logger.Info("DPK Petstore listening", "addr", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("server", "err", err)
 			os.Exit(1)

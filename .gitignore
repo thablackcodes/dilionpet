@@ -3,6 +3,7 @@
 tmp/
 temp/
 .env
+backups/
 *.exe
 /dilionpet
 .DS_Store

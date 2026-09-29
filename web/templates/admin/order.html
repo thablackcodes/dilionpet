@@ -24,7 +24,7 @@
         <dd>
           <a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a>
           {{if waMe .CustomerPhone}}
-          · <a href="{{waMe .CustomerPhone}}?text={{urlquery (printf "Hi %s — about your Dilion Pet order %s" .CustomerName .Reference)}}" target="_blank" rel="noopener">WhatsApp</a>
+          · <a href="{{waMe .CustomerPhone}}?text={{urlquery (printf "Hi %s — about your DPK Petstore order %s" .CustomerName .Reference)}}" target="_blank" rel="noopener">WhatsApp</a>
           {{end}}
         </dd>
       </div>

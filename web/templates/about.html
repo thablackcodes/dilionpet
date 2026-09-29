@@ -5,7 +5,7 @@
 <main class="about-page">
   <header class="page-banner">
     <div class="page-banner-inner">
-      <p class="brand-mark">Dilion Pet</p>
+      <p class="brand-mark">DPK Petstore</p>
       <h1>About us</h1>
       <p class="lede">A kennel-and-store rooted in Ile-Ife — food, gear, and guidance for dogs and the people who love them.</p>
     </div>
@@ -13,7 +13,7 @@
 
   <section class="section about-story">
     <div class="prose">
-      <p>Dilion Pet started as a place neighbors could trust for daily dog needs — not a catalogue of everything, but a shelf of things we would use ourselves.</p>
+      <p>DPK Petstore started as a place neighbors could trust for daily dog needs — not a catalogue of everything, but a shelf of things we would use ourselves.</p>
       <p>We stock food, toys, accessories, grooming, healthcare, bedding, and training kits. Browse online, keep a cart for up to seven days, then check out when you are ready. Payment comes next; for now your order is saved and we will follow up.</p>
     </div>
   </section>
@@ -40,12 +40,20 @@
   <section class="section contact-block band-yellow">
     <div class="section-head">
       <h2>Say hello</h2>
-      <p>Email or WhatsApp — we are quick on both.</p>
+      <p>Write or message us. We answer both, usually the same day.</p>
     </div>
-    <ul class="contact-list">
-      <li><a href="mailto:{{.Contact.Email}}">{{.Contact.Email}}</a></li>
-      <li><a href="{{.Contact.WhatsAppLink}}" target="_blank" rel="noopener">WhatsApp {{.Contact.WhatsApp}}</a></li>
-    </ul>
+    <div class="contact-grid">
+      <a class="contact-card" href="mailto:{{.Contact.Email}}">
+        <span>Email</span>
+        <strong>{{.Contact.Email}}</strong>
+        <em>Send an email</em>
+      </a>
+      <a class="contact-card" href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I need a hand with something for my pet."}}" target="_blank" rel="noopener">
+        <span>WhatsApp</span>
+        <strong>{{.Contact.WhatsApp}}</strong>
+        <em>Open chat</em>
+      </a>
+    </div>
   </section>
 </main>
 

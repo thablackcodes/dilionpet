@@ -239,14 +239,14 @@ func (h *Handlers) isHTMX(r *http.Request) bool {
 }
 
 func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
-	featured, err := h.Products.Featured(r.Context(), 4)
+	featured, err := h.Products.Featured(r.Context(), 5)
 	if err != nil {
 		h.Logger.Error("featured products", "err", err)
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}
 	h.render(w, r, "home.html", pageData{
-		Title:        "Dilion Pet",
+		Title:        "DPK Petstore",
 		ActiveNav:    "home",
 		Products:     featured,
 		Testimonials: defaultTestimonials(),
@@ -274,7 +274,7 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		to = from + len(products) - 1
 	}
 	data := pageData{
-		Title:      "Shop — Dilion Pet",
+		Title:      "Shop — DPK Petstore",
 		ActiveNav:  "shop",
 		Products:   products,
 		Filter:     f,
@@ -304,7 +304,7 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 		p.MyRating = my
 	}
 	h.render(w, r, "product.html", pageData{
-		Title:     p.Name + " — Dilion Pet",
+		Title:     p.Name + " — DPK Petstore",
 		ActiveNav: "shop",
 		Product:   p,
 	})
@@ -340,14 +340,14 @@ func (h *Handlers) RateProduct(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) About(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "about.html", pageData{
-		Title:     "About — Dilion Pet",
+		Title:     "About — DPK Petstore",
 		ActiveNav: "about",
 	})
 }
 
 func (h *Handlers) Testimonials(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "testimonials.html", pageData{
-		Title:        "Stories — Dilion Pet",
+		Title:        "Stories — DPK Petstore",
 		ActiveNav:    "stories",
 		Testimonials: defaultTestimonials(),
 	})
@@ -355,14 +355,14 @@ func (h *Handlers) Testimonials(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) CartPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "cart.html", pageData{
-		Title:     "Cart — Dilion Pet",
+		Title:     "Cart — DPK Petstore",
 		ActiveNav: "cart",
 	})
 }
 
 func (h *Handlers) CheckoutPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "checkout.html", pageData{
-		Title:     "Checkout — Dilion Pet",
+		Title:     "Checkout — DPK Petstore",
 		ActiveNav: "cart",
 	})
 }
@@ -385,7 +385,7 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 	if raw := r.FormValue("cart_items"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &items); err != nil {
 			h.render(w, r, "checkout.html", pageData{
-				Title:       "Checkout — Dilion Pet",
+				Title:       "Checkout — DPK Petstore",
 				ActiveNav:   "cart",
 				Error:       "Could not read your cart. Please try again.",
 				FormName:    in.Name,
@@ -400,7 +400,7 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 
 	if in.Name == "" || in.Email == "" || in.Phone == "" || in.Address == "" {
 		h.render(w, r, "checkout.html", pageData{
-			Title:       "Checkout — Dilion Pet",
+			Title:       "Checkout — DPK Petstore",
 			ActiveNav:   "cart",
 			Error:       "Please fill in all fields.",
 			FormName:    in.Name,
@@ -425,7 +425,7 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 			msg = "Prices changed since you added items. Open your cart and try checkout again."
 		}
 		h.render(w, r, "checkout.html", pageData{
-			Title:       "Checkout — Dilion Pet",
+			Title:       "Checkout — DPK Petstore",
 			ActiveNav:   "cart",
 			Error:       msg,
 			FormName:    in.Name,
@@ -446,7 +446,7 @@ func (h *Handlers) OrderConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, r, "order.html", pageData{
-		Title:     "Order confirmed — Dilion Pet",
+		Title:     "Order confirmed — DPK Petstore",
 		ActiveNav: "orders",
 		Order:     order,
 		ClearCart: true,
@@ -461,7 +461,7 @@ func (h *Handlers) OrdersPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, r, "orders.html", pageData{
-		Title:     "Your orders — Dilion Pet",
+		Title:     "Your orders — DPK Petstore",
 		ActiveNav: "orders",
 		Orders:    orders,
 	})
@@ -485,7 +485,7 @@ func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
 			h.Logger.Error("list orders", "err", listErr)
 		}
 		h.render(w, r, "orders.html", pageData{
-			Title:     "Your orders — Dilion Pet",
+			Title:     "Your orders — DPK Petstore",
 			ActiveNav: "orders",
 			Orders:    sessionOrders,
 			Error:     "No orders found for that email. Double-check the address you used at checkout.",
@@ -498,7 +498,7 @@ func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, r, "orders.html", pageData{
-		Title:     "Your orders — Dilion Pet",
+		Title:     "Your orders — DPK Petstore",
 		ActiveNav: "orders",
 		Orders:    found,
 		Flash:     "Showing orders for " + email + ".",
@@ -512,7 +512,7 @@ func parseFilter(r *http.Request) models.ProductFilter {
 		Category: q.Get("category"),
 		Search:   strings.TrimSpace(q.Get("q")),
 		Page:     1,
-		PerPage:  12,
+		PerPage:  15,
 	}
 	if p, err := strconv.Atoi(q.Get("page")); err == nil && p > 0 {
 		f.Page = p
@@ -550,7 +550,7 @@ func buildShopQuery(f models.ProductFilter, page int) string {
 	if f.MaxPrice != nil {
 		q.Set("max_price", strconv.FormatFloat(*f.MaxPrice, 'f', 0, 64))
 	}
-	if f.PerPage != 12 && f.PerPage > 0 {
+	if f.PerPage != 15 && f.PerPage > 0 {
 		q.Set("per_page", strconv.Itoa(f.PerPage))
 	}
 	encoded := q.Encode()
@@ -602,7 +602,7 @@ func buildAdminOrderQuery(f services.AdminOrderFilter, page int) string {
 func defaultTestimonials() []models.Testimonial {
 	return []models.Testimonial{
 		{Quote: "The Trail Fit harness finally stopped the chafing on our morning loops around Mayfair. Luna actually leans into walks now.", Name: "Tunde Adebayo", Detail: "Luna · Border Collie · Ile-Ife"},
-		{Quote: "Dilion's kibble switched without tummy drama. Coat looks richer after three weeks — worth every naira.", Name: "Ngozi Okonkwo", Detail: "Otto · Labrador · Parakin"},
+		{Quote: "DPK's kibble switched without tummy drama. Coat looks richer after three weeks — worth every naira.", Name: "Ngozi Okonkwo", Detail: "Otto · Labrador · Parakin"},
 		{Quote: "The Cedar Nest is the only bed he doesn't drag across the floor. We bought it at the Aladanla store.", Name: "Ibrahim Yusuf", Detail: "Biscuit · Mixed breed · Ede Road"},
 		{Quote: "Clicker kit made training feel calm instead of chaotic. Clear cues, happier dog, happier house.", Name: "Funke Adeyemi", Detail: "Nala · Shepherd mix · Mayfair"},
 	}

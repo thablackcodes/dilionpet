@@ -1,6 +1,6 @@
-# Dilion Pet
+# DPK Petstore
 
-Fullstack storefront for Dilion Pet (Ile-Ife) — Go + HTMX, guest session cart (7-day TTL), checkout without payment yet.
+Fullstack storefront for DPK Petstore — Go + HTMX, guest session cart (7-day TTL), checkout without payment yet.
 
 ## Run (local Postgres via Docker)
 
@@ -14,6 +14,37 @@ make dev
 ```
 
 Open http://localhost:8080
+
+## Deploy
+
+`docker-compose.yml` is the production stack: Postgres, the app, a backup job, and a restarter. Put it behind HTTPS. `APP_ENV=production` turns on secure cookies, so a plain `http://` login will not stick.
+
+Set these in `.env` on the server (see `.env.example`). The database password must be URL-safe (no `@`, `:`, `/`, or `#`).
+
+- `POSTGRES_PASSWORD`
+- `SESSION_SECRET`
+- `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+
+```bash
+docker compose up -d --build
+```
+
+The app listens on port `8080` (override with `APP_PORT`). Postgres is not published on the host. Each service restarts after a crash (`unless-stopped`). If the app or database stays unhealthy, `autoheal` restarts that container.
+
+Backups run on startup and then every 6 hours (`BACKUP_INTERVAL_SECONDS`). Dumps older than 14 days (`BACKUP_RETENTION_DAYS`) are deleted. Files land in `./backups/db` and `./backups/uploads`. Copy that folder off the server.
+
+Restore a database dump:
+
+```bash
+docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists < backups/db/dilionpet-TIMESTAMP.dump
+```
+
+Restore product photos:
+
+```bash
+docker compose cp backups/uploads/uploads-TIMESTAMP.tar.gz app:/tmp/uploads.tar.gz
+docker compose exec app tar -xzf /tmp/uploads.tar.gz -C /app/web/static/img/uploads
+```
 
 If you already have `DATABASE_URL` in `.env` (e.g. Render), `make run` / `go run ./cmd/server` uses that. Remote hosts get `sslmode=require` automatically when missing.
 
