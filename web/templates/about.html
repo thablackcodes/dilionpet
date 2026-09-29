@@ -3,25 +3,69 @@
 {{template "nav" .}}
 
 <main class="about-page">
-  <header class="page-banner">
-    <div class="page-banner-inner">
-      <p class="brand-mark">DPK Petstore</p>
-      <h1>About us</h1>
-      <p class="lede">A kennel-and-store rooted in Ile-Ife — food, gear, and guidance for dogs and the people who love them.</p>
+  <header class="about-hero">
+    <div class="about-hero-copy">
+      <p class="about-kicker">DPK Petstore</p>
+      <h1>About <em>us</em></h1>
+      <p>A pet shop with two stores and a shelf you can browse from home. Food, gear, and someone to ask before you buy.</p>
     </div>
+    <img class="about-hero-logo" src="/static/img/logo.png?v=1" alt="" width="160" height="154">
   </header>
 
-  <section class="section about-story">
-    <div class="prose">
-      <p>DPK Petstore started as a place neighbors could trust for daily dog needs — not a catalogue of everything, but a shelf of things we would use ourselves.</p>
-      <p>We stock food, toys, accessories, grooming, healthcare, bedding, and training kits. Browse online, keep a cart for up to seven days, then check out when you are ready. Payment comes next; for now your order is saved and we will follow up.</p>
+  <section class="section about-who">
+    <blockquote class="about-pull reveal">A shelf of things we would use ourselves.</blockquote>
+    <div class="about-who-copy reveal">
+      <h2>Who we are</h2>
+      <p>DPK Petstore started as a place neighbors could trust for daily pet needs — not a catalogue of everything, but a shelf of things we would use ourselves. Dogs, cats, and the other animals in the house are all part of that shelf.</p>
+      <p>There are two shops, Mayfair and Aladanla, and the same idea online: real stock, plain answers, and help if you are still deciding. Send a WhatsApp with the kind of pet, the size, or a photo, and we will suggest what fits.</p>
     </div>
   </section>
 
-  <section class="section visit band-dark" id="locations">
+  <section class="section about-shelf-block">
+    <div class="about-block-head reveal">
+      <h2>What is on the shelf</h2>
+      <p>We stock the everyday things, and we will tell you if something is the wrong fit.</p>
+    </div>
+    <ul class="about-shelf">
+      <li class="reveal"><span>Food</span> Meals and treats for ordinary feeding, not a mystery bag.</li>
+      <li class="reveal"><span>Toys</span> Chews and playthings that survive more than one afternoon.</li>
+      <li class="reveal"><span>Accessories</span> Collars, leads, and the small gear that gets used every walk.</li>
+      <li class="reveal"><span>Grooming</span> Wash, brushes, and clippers for coat and paws.</li>
+      <li class="reveal"><span>Healthcare</span> Everyday protection and first-aid items we would keep at home.</li>
+      <li class="reveal"><span>Bedding</span> Beds and mats a pet will actually stay on.</li>
+      <li class="reveal"><span>Training</span> Kits and treats for calm practice at home.</li>
+    </ul>
+  </section>
+
+  <section class="section about-order">
+    <div class="about-block-head reveal">
+      <h2>How an order works</h2>
+      <p>No account. A cart that waits. A short reference when you are ready.</p>
+    </div>
+    <ol class="about-steps">
+      <li class="reveal">Browse the shop and add what you need. The cart stays for seven days, so you can leave and come back without starting over.</li>
+      <li class="reveal">Checkout does not take payment yet. The order is saved and you get a short reference such as DP-K7M2NQ. We follow up on WhatsApp or email to confirm it and arrange payment, delivery, or pickup.</li>
+      <li class="reveal">Open that order again from <a href="/orders">Your orders</a> with the email you used at checkout. If you have a question, quote the reference. That is the number we look up.</li>
+    </ol>
+  </section>
+
+  <section class="section visit about-stores band-dark" id="locations">
     <div class="section-head">
       <h2>Our stores</h2>
-      <p>Visit us today at either location.</p>
+      <p>Both floors are for walk-ins. Come in if a bag, a bed, or a collar is better seen in person.</p>
+    </div>
+    <div class="about-gallery">
+      <figure class="reveal"><img src="/static/img/shop/shelves.jpg?v=1" alt="Cubby shelves filled with pet food bags" width="607" height="1080" loading="lazy"></figure>
+      <figure class="reveal"><img src="/static/img/shop/wall.jpg?v=1" alt="Wall of shelves stocked with pet food" width="607" height="1080" loading="lazy"></figure>
+      <figure class="reveal"><img src="/static/img/shop/floor.jpg?v=1" alt="Crates and stacked food bags on the shop floor" width="607" height="1080" loading="lazy"></figure>
+      <figure class="reveal"><img src="/static/img/shop/sacks.jpg?v=1" alt="Feed sacks beside shelves of pet carriers" width="607" height="1080" loading="lazy"></figure>
+      <figure class="reveal"><img src="/static/img/shop/cans.jpg?v=1" alt="Tall stacks of canned pet food" width="607" height="1080" loading="lazy"></figure>
+      <figure class="reveal"><img src="/static/img/shop/rows.jpg?v=1" alt="Rows of canned pet food in the shop" width="607" height="1080" loading="lazy"></figure>
+    </div>
+    <div class="about-videos">
+      <video class="reveal" controls playsinline preload="metadata" src="/static/video/shop-1.mp4" aria-label="A short walk through the shop"></video>
+      <video class="reveal" controls playsinline preload="metadata" src="/static/video/shop-2.mp4" aria-label="Shelves and stock inside the shop"></video>
+      <video class="reveal" controls playsinline preload="metadata" src="/static/video/shop-3.mp4" aria-label="More of the shop floor"></video>
     </div>
     <div class="visit-grid">
       <article class="visit-card reveal">
@@ -37,7 +81,7 @@
     </div>
   </section>
 
-  <section class="section contact-block band-yellow">
+  <section class="section contact-block about-hello band-yellow">
     <div class="section-head">
       <h2>Say hello</h2>
       <p>Write or message us. We answer both, usually the same day.</p>

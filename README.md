@@ -65,7 +65,7 @@ Admin can manage products (create / edit / delete), view all orders by reference
 
 - Landing, shop with filters/search, product detail
 - About + Mayfair & Aladanla store maps
-- Stories / testimonials
+- Reviews / testimonials
 - Session cart (cookie + DB), purged after 7 days
 - Guest checkout → order `PENDING` / `UNPAID` (payment later)
 - Admin dashboard for products and orders

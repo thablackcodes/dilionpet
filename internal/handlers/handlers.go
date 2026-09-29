@@ -347,8 +347,8 @@ func (h *Handlers) About(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) Testimonials(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "testimonials.html", pageData{
-		Title:        "Stories — DPK Petstore",
-		ActiveNav:    "stories",
+		Title:        "Reviews — DPK Petstore",
+		ActiveNav:    "reviews",
 		Testimonials: defaultTestimonials(),
 	})
 }

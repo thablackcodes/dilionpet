@@ -119,7 +119,10 @@ func main() {
 	r.Get("/products/{id}", h.ProductDetail)
 	r.Post("/products/{id}/rate", h.RateProduct)
 	r.Get("/about", h.About)
-	r.Get("/stories", h.Testimonials)
+	r.Get("/reviews", h.Testimonials)
+	r.Get("/stories", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/reviews", http.StatusPermanentRedirect)
+	})
 	r.Get("/cart", h.CartPage)
 	r.Get("/checkout", h.CheckoutPage)
 	r.Post("/checkout", h.PlaceOrder)

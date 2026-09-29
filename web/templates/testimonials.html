@@ -2,32 +2,26 @@
 {{template "head" .}}
 {{template "nav" .}}
 
-<main class="stories-page">
-  <header class="page-banner">
-    <div class="page-banner-inner">
-      <p class="brand-mark">DPK Petstore</p>
-      <h1>Stories</h1>
-      <p class="lede">What dog people around Ile-Ife say after shopping with us.</p>
+<main class="reviews-page">
+  <header class="reviews-hero">
+    <div>
+      <p class="reviews-kicker">DPK Petstore</p>
+      <h1>Reviews</h1>
+      <p>What pet people say after shopping with us.</p>
     </div>
   </header>
 
-  <section class="stories-marquee-wrap">
-    <div class="testimonial-marquee stories-marquee" data-marquee>
-      <div class="testimonial-marquee-track">
-        {{range .Testimonials}}
-        <blockquote class="testimonial testimonial-slide">
-          <p>“{{.Quote}}”</p>
-          <footer><strong>{{.Name}}</strong> <span>{{.Detail}}</span></footer>
-        </blockquote>
-        {{end}}
-        {{range .Testimonials}}
-        <blockquote class="testimonial testimonial-slide" aria-hidden="true">
-          <p>“{{.Quote}}”</p>
-          <footer><strong>{{.Name}}</strong> <span>{{.Detail}}</span></footer>
-        </blockquote>
-        {{end}}
-      </div>
-    </div>
+  <section class="reviews-board">
+    {{range .Testimonials}}
+    <article class="review-tile reveal">
+      <p class="review-stars" aria-hidden="true">★★★★★</p>
+      <blockquote>“{{.Quote}}”</blockquote>
+      <footer>
+        <strong>{{.Name}}</strong>
+        <span>{{.Detail}}</span>
+      </footer>
+    </article>
+    {{end}}
   </section>
 </main>
 
