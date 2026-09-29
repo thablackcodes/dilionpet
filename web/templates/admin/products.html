@@ -28,7 +28,7 @@
       <div class="admin-mobile-card-body">
         <h3>{{.Name}} {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}</h3>
         <p class="muted">{{categoryLabel .Category}} · {{money .Price}}</p>
-        <p><span class="pill">{{.ProductStatus}}</span> · Qty {{.Quantity}}</p>
+        <p><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span> · Qty {{.Quantity}}</p>
         <div class="admin-mobile-actions">
           <a class="admin-btn" href="/admin/products/{{.ID}}/edit">Edit</a>
           <form method="post" action="/admin/products/{{.ID}}/delete" onsubmit="return confirm('Delete {{.Name}}?');">
@@ -58,7 +58,7 @@
           <td>{{categoryLabel .Category}}</td>
           <td>{{money .Price}}</td>
           <td>{{.Quantity}}</td>
-          <td><span class="pill">{{.ProductStatus}}</span></td>
+          <td><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span></td>
           <td class="actions">
             <a href="/admin/products/{{.ID}}/edit">Edit</a>
             <form method="post" action="/admin/products/{{.ID}}/delete" onsubmit="return confirm('Delete {{.Name}}?');">

@@ -18,10 +18,10 @@ import (
 )
 
 var (
-	ErrEmptyCart     = errors.New("cart is empty")
-	ErrOutOfStock    = errors.New("not enough stock")
+	ErrEmptyCart      = errors.New("cart is empty")
+	ErrOutOfStock     = errors.New("not enough stock")
 	ErrProductMissing = errors.New("product not found")
-	ErrPriceMismatch = errors.New("price mismatch")
+	ErrPriceMismatch  = errors.New("price mismatch")
 )
 
 type OrderService struct {
@@ -416,6 +416,50 @@ func (s *OrderService) CountByPayment(ctx context.Context, pay models.PaymentSta
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE payment_status = $1`, string(pay)).Scan(&n)
 	return n, err
+}
+
+type DayCount struct {
+	Day   time.Time
+	Count int
+}
+
+func (s *OrderService) OrdersLastDays(ctx context.Context, days int) ([]DayCount, error) {
+	if days < 1 {
+		days = 14
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT d::date, COUNT(o.id)::int
+		FROM generate_series(
+			(CURRENT_DATE - ($1::int - 1) * interval '1 day'),
+			CURRENT_DATE,
+			interval '1 day'
+		) AS d
+		LEFT JOIN orders o ON (o.placed_at AT TIME ZONE 'Africa/Lagos')::date = d::date
+		GROUP BY d
+		ORDER BY d
+	`, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DayCount
+	for rows.Next() {
+		var row DayCount
+		if err := rows.Scan(&row.Day, &row.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func (s *OrderService) PaidSummary(ctx context.Context) (count int, revenue float64, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT COUNT(*), COALESCE(SUM(total_amount), 0)
+		FROM orders
+		WHERE payment_status = 'PAID'
+	`).Scan(&count, &revenue)
+	return count, revenue, err
 }
 
 func (s *OrderService) Recent(ctx context.Context, limit int) ([]models.Order, error) {

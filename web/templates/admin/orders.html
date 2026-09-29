@@ -10,13 +10,13 @@
     <select name="status">
       <option value="">All statuses</option>
       {{range .OrderStatuses}}
-      <option value="{{.}}" {{if eq $.OrderFilter.Status (printf "%s" .)}}selected{{end}}>{{.}}</option>
+      <option value="{{.}}" {{if eq $.OrderFilter.Status (printf "%s" .)}}selected{{end}}>{{orderLabel .}}</option>
       {{end}}
     </select>
     <select name="payment">
       <option value="">All payments</option>
       {{range .PayStatuses}}
-      <option value="{{.}}" {{if eq $.OrderFilter.Payment (printf "%s" .)}}selected{{end}}>{{.}}</option>
+      <option value="{{.}}" {{if eq $.OrderFilter.Payment (printf "%s" .)}}selected{{end}}>{{payLabel .}}</option>
       {{end}}
     </select>
     <button type="submit" class="admin-btn admin-btn-ghost">Filter</button>
@@ -28,10 +28,10 @@
       <div class="admin-mobile-card-body">
         <div class="admin-mobile-card-top">
           <code>{{.Reference}}</code>
-          <span class="pill">{{.Status}}</span>
+          <span class="pill">{{orderLabel .Status}}</span>
         </div>
         <h3>{{.CustomerName}}</h3>
-        <p class="muted">{{fmtTime .PlacedAt}} · {{money .TotalAmount}} · {{.PaymentStatus}}</p>
+        <p class="muted">{{fmtTime .PlacedAt}} · {{money .TotalAmount}} · {{payLabel .PaymentStatus}}</p>
         <p><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></p>
         <p class="admin-address">{{.DeliveryAddress}}</p>
         <div class="admin-mobile-actions">
@@ -64,8 +64,8 @@
           <td><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></td>
           <td class="admin-address">{{.DeliveryAddress}}</td>
           <td>{{money .TotalAmount}}</td>
-          <td><span class="pill">{{.Status}}</span></td>
-          <td><span class="pill">{{.PaymentStatus}}</span></td>
+          <td><span class="pill">{{orderLabel .Status}}</span></td>
+          <td><span class="pill">{{payLabel .PaymentStatus}}</span></td>
           <td><a href="/admin/orders/{{.Reference}}">Open</a></td>
         </tr>
         {{else}}

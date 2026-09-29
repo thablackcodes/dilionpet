@@ -52,14 +52,40 @@ const (
 	StatusOutOfStock ProductStatus = "OUT_OF_STOCK"
 )
 
+func (s ProductStatus) Label() string {
+	if s == StatusAvailable {
+		return "In stock"
+	}
+	return "Out of stock"
+}
+
+func (s ProductStatus) CanSell(qty int) bool {
+	return s == StatusAvailable && qty > 0
+}
+
 type OrderStatus string
 
 const (
 	OrderPending   OrderStatus = "PENDING"
 	OrderAccepted  OrderStatus = "ACCEPTED"
 	OrderInTransit OrderStatus = "IN_TRANSIT"
-	OrderDelivered  OrderStatus = "DELIVERED"
+	OrderDelivered OrderStatus = "DELIVERED"
 )
+
+func (s OrderStatus) Label() string {
+	switch s {
+	case OrderPending:
+		return "Pending"
+	case OrderAccepted:
+		return "Accepted"
+	case OrderInTransit:
+		return "In transit"
+	case OrderDelivered:
+		return "Delivered"
+	default:
+		return string(s)
+	}
+}
 
 type PaymentStatus string
 
@@ -68,6 +94,19 @@ const (
 	PaymentPaid     PaymentStatus = "PAID"
 	PaymentRefunded PaymentStatus = "REFUNDED"
 )
+
+func (s PaymentStatus) Label() string {
+	switch s {
+	case PaymentUnpaid:
+		return "Unpaid"
+	case PaymentPaid:
+		return "Paid"
+	case PaymentRefunded:
+		return "Refunded"
+	default:
+		return string(s)
+	}
+}
 
 type Product struct {
 	ID            string
@@ -111,11 +150,11 @@ func (c *Cart) Subtotal() float64 {
 }
 
 type CartItem struct {
-	ID       int
-	CartID   string
+	ID        int
+	CartID    string
 	ProductID string
-	Quantity int
-	Product  *Product
+	Quantity  int
+	Product   *Product
 }
 
 func (i CartItem) LineTotal() float64 {
@@ -151,12 +190,12 @@ type OrderItem struct {
 }
 
 type ProductFilter struct {
-	Category  string
-	Search    string
-	MinPrice  *float64
-	MaxPrice  *float64
-	Page      int
-	PerPage   int
+	Category string
+	Search   string
+	MinPrice *float64
+	MaxPrice *float64
+	Page     int
+	PerPage  int
 }
 
 type Testimonial struct {
@@ -172,10 +211,10 @@ type StoreLocation struct {
 }
 
 type ContactInfo struct {
-	Email     string
-	WhatsApp  string
+	Email        string
+	WhatsApp     string
 	WhatsAppLink string
-	Locations []StoreLocation
+	Locations    []StoreLocation
 }
 
 func DefaultContact() ContactInfo {

@@ -233,6 +233,7 @@
       btn.dataset.bound = "1";
       btn.addEventListener("click", (e) => {
         e.preventDefault();
+        if (btn.disabled || btn.classList.contains("is-oos")) return;
         const el = btn.closest("[data-product]") || btn;
         const qtyEl = el.querySelector("[data-qty]") || document.querySelector("[data-qty]");
         const qty = qtyEl ? qtyEl.value : btn.dataset.qty || 1;

@@ -24,6 +24,8 @@
     {{else}}
     <p class="card-rating card-rating-empty"><span class="rating-count">No ratings yet</span></p>
     {{end}}
+    {{if inStock .ProductStatus .Quantity}}
+    <p class="card-stock">In stock</p>
     <button type="button"
             class="btn btn-ghost btn-add"
             data-add-cart
@@ -33,6 +35,10 @@
             data-image="{{.ImageURL}}">
       Add to cart
     </button>
+    {{else}}
+    <p class="card-stock is-oos">Out of stock</p>
+    <button type="button" class="btn btn-ghost btn-add is-oos" disabled>Out of stock</button>
+    {{end}}
   </div>
 </article>
 {{end}}

@@ -32,26 +32,39 @@ func adminCfg(r *http.Request) *config.Config {
 }
 
 type adminData struct {
-	Title        string
-	Active       string
-	Flash        string
-	Error        string
-	Products     []models.Product
-	Product      *models.Product
-	Orders       []models.Order
-	Order        *models.Order
-	Filter       models.ProductFilter
-	OrderFilter  services.AdminOrderFilter
-	Categories   []models.PetCategory
-	Statuses     []models.ProductStatus
+	Title         string
+	Active        string
+	Flash         string
+	Error         string
+	Products      []models.Product
+	Product       *models.Product
+	Orders        []models.Order
+	Order         *models.Order
+	Filter        models.ProductFilter
+	OrderFilter   services.AdminOrderFilter
+	Categories    []models.PetCategory
+	Statuses      []models.ProductStatus
 	OrderStatuses []models.OrderStatus
 	PayStatuses   []models.PaymentStatus
-	Total        int
-	TotalPages   int
-	Page         int
-	Stats        adminStats
-	FormEmail    string
-	Contact      models.ContactInfo
+	Total         int
+	TotalPages    int
+	Page          int
+	Stats         adminStats
+	FormEmail     string
+	Contact       models.ContactInfo
+}
+
+type dayBar struct {
+	Label string
+	Title string
+	Count int
+	Pct   int
+}
+
+type mixBar struct {
+	Label string
+	Count int
+	Pct   int
 }
 
 type adminStats struct {
@@ -59,6 +72,12 @@ type adminStats struct {
 	LowStock      int
 	PendingOrders int
 	UnpaidOrders  int
+	PaidOrders    int
+	PaidRevenue   float64
+	Days          []dayBar
+	OrderMix      []mixBar
+	PayMix        []mixBar
+	LowItems      []services.StockRow
 }
 
 func (h *Handlers) adminRender(w http.ResponseWriter, r *http.Request, name string, data adminData) {
@@ -125,11 +144,31 @@ func (h *Handlers) AdminLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) AdminDashboard(w http.ResponseWriter, r *http.Request) {
-	products, _ := h.Products.Count(r.Context())
-	low, _ := h.Products.CountLowStock(r.Context(), 5)
-	pending, _ := h.Orders.CountByStatus(r.Context(), models.OrderPending)
-	unpaid, _ := h.Orders.CountByPayment(r.Context(), models.PaymentUnpaid)
-	recent, err := h.Orders.Recent(r.Context(), 10)
+	ctx := r.Context()
+	products, _ := h.Products.Count(ctx)
+	low, _ := h.Products.CountLowStock(ctx, 5)
+	lowItems, err := h.Products.LowStockList(ctx, 5, 6)
+	if err != nil {
+		h.Logger.Error("admin low stock", "err", err)
+		lowItems = nil
+	}
+	pending, _ := h.Orders.CountByStatus(ctx, models.OrderPending)
+	accepted, _ := h.Orders.CountByStatus(ctx, models.OrderAccepted)
+	transit, _ := h.Orders.CountByStatus(ctx, models.OrderInTransit)
+	delivered, _ := h.Orders.CountByStatus(ctx, models.OrderDelivered)
+	unpaid, _ := h.Orders.CountByPayment(ctx, models.PaymentUnpaid)
+	paid, revenue, err := h.Orders.PaidSummary(ctx)
+	if err != nil {
+		h.Logger.Error("admin paid summary", "err", err)
+		paid, revenue = 0, 0
+	}
+	refunded, _ := h.Orders.CountByPayment(ctx, models.PaymentRefunded)
+	days, err := h.Orders.OrdersLastDays(ctx, 14)
+	if err != nil {
+		h.Logger.Error("admin order days", "err", err)
+		days = nil
+	}
+	recent, err := h.Orders.Recent(ctx, 8)
 	if err != nil {
 		h.Logger.Error("admin recent orders", "err", err)
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
@@ -144,8 +183,62 @@ func (h *Handlers) AdminDashboard(w http.ResponseWriter, r *http.Request) {
 			LowStock:      low,
 			PendingOrders: pending,
 			UnpaidOrders:  unpaid,
+			PaidOrders:    paid,
+			PaidRevenue:   revenue,
+			Days:          dayBars(days),
+			OrderMix: mixBars([]mixBar{
+				{Label: "Pending", Count: pending},
+				{Label: "Accepted", Count: accepted},
+				{Label: "In transit", Count: transit},
+				{Label: "Delivered", Count: delivered},
+			}),
+			PayMix: mixBars([]mixBar{
+				{Label: "Unpaid", Count: unpaid},
+				{Label: "Paid", Count: paid},
+				{Label: "Refunded", Count: refunded},
+			}),
+			LowItems: lowItems,
 		},
 	})
+}
+
+func dayBars(days []services.DayCount) []dayBar {
+	max := 1
+	for _, d := range days {
+		if d.Count > max {
+			max = d.Count
+		}
+	}
+	out := make([]dayBar, 0, len(days))
+	for _, d := range days {
+		pct := 0
+		if d.Count > 0 {
+			pct = d.Count * 100 / max
+			if pct < 8 {
+				pct = 8
+			}
+		}
+		out = append(out, dayBar{
+			Label: d.Day.Format("Mon"),
+			Title: d.Day.Format("2 Jan"),
+			Count: d.Count,
+			Pct:   pct,
+		})
+	}
+	return out
+}
+
+func mixBars(rows []mixBar) []mixBar {
+	total := 0
+	for _, row := range rows {
+		total += row.Count
+	}
+	for i := range rows {
+		if total > 0 {
+			rows[i].Pct = rows[i].Count * 100 / total
+		}
+	}
+	return rows
 }
 
 func (h *Handlers) AdminProducts(w http.ResponseWriter, r *http.Request) {

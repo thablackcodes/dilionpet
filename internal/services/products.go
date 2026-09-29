@@ -370,6 +370,42 @@ func (s *ProductService) Count(ctx context.Context) (int, error) {
 	return n, err
 }
 
+type StockRow struct {
+	ID       string
+	Name     string
+	Quantity int
+	ImageURL string
+}
+
+func (s *ProductService) LowStockList(ctx context.Context, threshold, limit int) ([]StockRow, error) {
+	if threshold < 0 {
+		threshold = 5
+	}
+	if limit < 1 {
+		limit = 6
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, name, quantity, COALESCE(image_url, '')
+		FROM products
+		WHERE quantity <= $1 AND product_status = 'AVAILABLE'
+		ORDER BY quantity ASC, name ASC
+		LIMIT $2
+	`, threshold, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []StockRow
+	for rows.Next() {
+		var row StockRow
+		if err := rows.Scan(&row.ID, &row.Name, &row.Quantity, &row.ImageURL); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
 func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int, error) {
 	if threshold < 0 {
 		threshold = 5

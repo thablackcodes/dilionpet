@@ -25,8 +25,8 @@
         <p class="price">{{money .Price}}</p>
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
-        <p class="stock">{{if eq .ProductStatus "AVAILABLE"}}{{.Quantity}} in stock{{else}}Currently unavailable{{end}}</p>
-        {{if eq .ProductStatus "AVAILABLE"}}
+        {{if inStock .ProductStatus .Quantity}}
+        <p class="stock">{{.Quantity}} in stock</p>
         <div class="add-form">
           <label>
             Quantity
@@ -42,6 +42,9 @@
             Add to cart
           </button>
         </div>
+        {{else}}
+        <p class="stock is-oos">Out of stock</p>
+        <button type="button" class="btn btn-primary btn-add is-oos" disabled>Out of stock</button>
         {{end}}
         <a class="back-link" href="/shop">← Back to shop</a>
       </div>

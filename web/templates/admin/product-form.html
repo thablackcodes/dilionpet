@@ -36,9 +36,8 @@
       <label>
         Status
         <select name="status" required>
-          {{range $.Statuses}}
-          <option value="{{.}}" {{if eq $.Product.ProductStatus .}}selected{{end}}>{{.}}</option>
-          {{end}}
+          <option value="AVAILABLE" {{if eq .ProductStatus "AVAILABLE"}}selected{{end}}>In stock</option>
+          <option value="OUT_OF_STOCK" {{if ne .ProductStatus "AVAILABLE"}}selected{{end}}>Out of stock</option>
         </select>
       </label>
     </div>

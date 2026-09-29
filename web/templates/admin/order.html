@@ -53,13 +53,20 @@
     <p class="admin-total">Total <strong>{{money .TotalAmount}}</strong></p>
   </section>
 
+  <ol class="admin-steps" aria-label="Order progress">
+    <li class="{{orderStep .Status "PENDING"}}">Pending</li>
+    <li class="{{orderStep .Status "ACCEPTED"}}">Accepted</li>
+    <li class="{{orderStep .Status "IN_TRANSIT"}}">In transit</li>
+    <li class="{{orderStep .Status "DELIVERED"}}">Delivered</li>
+  </ol>
+
   <section class="admin-card">
     <h2>Order status</h2>
-    <p class="muted">Current: <strong>{{.Status}}</strong></p>
+    <p class="muted">Current: <strong>{{orderLabel .Status}}</strong></p>
     <form method="post" action="/admin/orders/{{.Reference}}/status" class="admin-inline-form">
       <select name="status">
         {{range $.OrderStatuses}}
-        <option value="{{.}}" {{if eq $.Order.Status .}}selected{{end}}>{{.}}</option>
+        <option value="{{.}}" {{if eq $.Order.Status .}}selected{{end}}>{{orderLabel .}}</option>
         {{end}}
       </select>
       <button type="submit" class="admin-btn">Save status</button>
@@ -68,11 +75,11 @@
 
   <section class="admin-card">
     <h2>Payment</h2>
-    <p class="muted">Current: <strong>{{.PaymentStatus}}</strong></p>
+    <p class="muted">Current: <strong>{{payLabel .PaymentStatus}}</strong></p>
     <form method="post" action="/admin/orders/{{.Reference}}/payment" class="admin-inline-form">
       <select name="payment">
         {{range $.PayStatuses}}
-        <option value="{{.}}" {{if eq $.Order.PaymentStatus .}}selected{{end}}>{{.}}</option>
+        <option value="{{.}}" {{if eq $.Order.PaymentStatus .}}selected{{end}}>{{payLabel .}}</option>
         {{end}}
       </select>
       <button type="submit" class="admin-btn">Save payment</button>

@@ -169,6 +169,42 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		"categoryLabel": func(c models.PetCategory) string {
 			return c.Label()
 		},
+		"stockLabel": func(s models.ProductStatus) string {
+			return s.Label()
+		},
+		"inStock": func(s models.ProductStatus, qty int) bool {
+			return s.CanSell(qty)
+		},
+		"orderLabel": func(s models.OrderStatus) string {
+			return s.Label()
+		},
+		"payLabel": func(s models.PaymentStatus) string {
+			return s.Label()
+		},
+		"orderStep": func(current models.OrderStatus, step string) string {
+			order := []models.OrderStatus{
+				models.OrderPending, models.OrderAccepted, models.OrderInTransit, models.OrderDelivered,
+			}
+			ci, si := -1, -1
+			for i, s := range order {
+				if s == current {
+					ci = i
+				}
+				if string(s) == step {
+					si = i
+				}
+			}
+			if ci < 0 || si < 0 {
+				return ""
+			}
+			if si < ci {
+				return "is-done"
+			}
+			if si == ci {
+				return "is-on"
+			}
+			return ""
+		},
 		"dict": func(values ...any) (map[string]any, error) {
 			if len(values)%2 != 0 {
 				return nil, fmt.Errorf("dict requires even args")

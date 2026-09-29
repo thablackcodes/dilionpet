@@ -721,6 +721,19 @@ a:hover { color: #555; }
 
 .product-grid-home .btn-add { display: none; }
 
+.card-stock {
+  display: none;
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.product-grid-home .card-stock { display: block; }
+
+.card-stock.is-oos,
+.stock.is-oos { color: #8a3030; }
+
 .product-grid-home .product-card {
   padding: 0.55rem;
 }
@@ -2246,6 +2259,13 @@ a:hover { color: #555; }
 .htmx-request .btn-add {
   opacity: 0.75;
   cursor: wait;
+}
+
+.btn-add.is-oos,
+.btn-add.is-oos:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* Motion */
