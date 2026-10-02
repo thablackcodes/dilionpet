@@ -31,6 +31,12 @@ type Handlers struct {
 	UploadDir string
 	Reload    bool
 	Logger    *slog.Logger
+
+	LookupIP      *middleware.Limiter
+	LookupEmail   *middleware.Limiter
+	CheckoutLimit *middleware.Limiter
+	RateLimit     *middleware.Limiter
+	LoginLimit    *middleware.Limiter
 }
 
 type pageData struct {
@@ -352,6 +358,18 @@ func (h *Handlers) RateProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
+	if h.RateLimit != nil && !h.RateLimit.Allow(middleware.ClientIP(r)) {
+		p, _ := h.Products.GetByID(r.Context(), id)
+		if p == nil {
+			http.Error(w, "Too many ratings. Wait a few minutes and try again.", http.StatusTooManyRequests)
+			return
+		}
+		h.render(w, r, "rating-widget", pageData{
+			Product: p,
+			Error:   "Too many ratings. Wait a few minutes and try again.",
+		})
+		return
+	}
 	stars, _ := strconv.Atoi(r.FormValue("stars"))
 	p, err := h.Products.Rate(r.Context(), id, middleware.GuestID(r), stars)
 	if err == services.ErrInvalidRating {
@@ -406,6 +424,18 @@ func (h *Handlers) CheckoutPage(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if h.CheckoutLimit != nil && !h.CheckoutLimit.Allow(middleware.ClientIP(r)) {
+		h.render(w, r, "checkout.html", pageData{
+			Title:       "Checkout — DPK Petstore",
+			ActiveNav:   "cart",
+			Error:       "Too many checkout attempts. Wait a few minutes and try again.",
+			FormName:    strings.TrimSpace(r.FormValue("name")),
+			FormEmail:   strings.TrimSpace(r.FormValue("email")),
+			FormPhone:   strings.TrimSpace(r.FormValue("phone")),
+			FormAddress: strings.TrimSpace(r.FormValue("address")),
+		})
 		return
 	}
 	in := services.CheckoutInput{
@@ -509,6 +539,19 @@ func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.TrimSpace(r.FormValue("email"))
+	ip := middleware.ClientIP(r)
+	emailKey := strings.ToLower(email)
+	ipBlocked := h.LookupIP != nil && !h.LookupIP.Allow(ip)
+	emailBlocked := h.LookupEmail != nil && !h.LookupEmail.Allow(emailKey)
+	if ipBlocked || emailBlocked {
+		h.render(w, r, "orders.html", pageData{
+			Title:     "Your orders — DPK Petstore",
+			ActiveNav: "orders",
+			Error:     "Too many lookups. Wait a minute and try again.",
+			FormEmail: email,
+		})
+		return
+	}
 	found, err := h.Orders.LookupByEmail(r.Context(), email)
 	if err != nil {
 		h.Logger.Error("lookup order", "err", err)

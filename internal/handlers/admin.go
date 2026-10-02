@@ -125,6 +125,14 @@ func (h *Handlers) AdminLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	email := strings.TrimSpace(r.FormValue("email"))
 	pass := r.FormValue("password")
+	if h.LoginLimit != nil && !h.LoginLimit.Allow(middleware.ClientIP(r)) {
+		h.adminRender(w, r, "admin-login.html", adminData{
+			Title:     "Admin login — DPK Petstore",
+			Error:     "Too many sign-in attempts. Wait a few minutes and try again.",
+			FormEmail: email,
+		})
+		return
+	}
 	cfg := adminCfg(r)
 	if cfg == nil || !cfg.CheckAdmin(email, pass) {
 		h.adminRender(w, r, "admin-login.html", adminData{

@@ -1,7 +1,3 @@
-# Production stack. Values come from the environment or a .env file next to this file.
-# Required: POSTGRES_PASSWORD, SESSION_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD.
-# Passwords must be URL-safe (no @ : / #).
-
 name: dpk-petstore
 
 x-logging: &logging
@@ -12,7 +8,7 @@ x-logging: &logging
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     init: true
     shm_size: 256mb
@@ -22,7 +18,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-dilionpet}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     networks:
       - backend
     healthcheck:
@@ -69,7 +65,7 @@ services:
       - autoheal=true
 
   backup:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     init: true
     entrypoint: ["/bin/sh", "/backup.sh"]

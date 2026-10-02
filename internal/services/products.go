@@ -428,10 +428,7 @@ func validateProductInput(in ProductInput) error {
 	if in.Quantity < 0 {
 		return fmt.Errorf("quantity must be ≥ 0")
 	}
-	switch in.Category {
-	case models.CategoryFood, models.CategoryToys, models.CategoryAccessories,
-		models.CategoryGrooming, models.CategoryHealthcare, models.CategoryBedding, models.CategoryTraining:
-	default:
+	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
 	}
 	switch in.ProductStatus {

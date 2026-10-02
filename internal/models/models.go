@@ -7,19 +7,28 @@ import (
 type PetCategory string
 
 const (
-	CategoryFood        PetCategory = "FOOD"
-	CategoryToys        PetCategory = "TOYS"
-	CategoryAccessories PetCategory = "ACCESSORIES"
-	CategoryGrooming    PetCategory = "GROOMING"
-	CategoryHealthcare  PetCategory = "HEALTHCARE"
-	CategoryBedding     PetCategory = "BEDDING"
-	CategoryTraining    PetCategory = "TRAINING"
+	CategoryFood         PetCategory = "FOOD"
+	CategoryToys         PetCategory = "TOYS"
+	CategoryAccessories  PetCategory = "ACCESSORIES"
+	CategoryGrooming     PetCategory = "GROOMING"
+	CategoryHealthcare   PetCategory = "HEALTHCARE"
+	CategoryBedding      PetCategory = "BEDDING"
+	CategoryTraining     PetCategory = "TRAINING"
+	CategorySupplement   PetCategory = "SUPPLEMENT"
+	CategoryMultivitamin PetCategory = "MULTIVITAMIN"
+	CategoryTickTablet   PetCategory = "TICK_TABLET"
+	CategoryTickSpray    PetCategory = "TICK_SPRAY"
+	CategorySponge       PetCategory = "SPONGE"
+	CategoryCannedFood   PetCategory = "CANNED_FOOD"
+	CategoryDryFood      PetCategory = "DRY_FOOD"
 )
 
 func AllCategories() []PetCategory {
 	return []PetCategory{
 		CategoryFood, CategoryToys, CategoryAccessories,
 		CategoryGrooming, CategoryHealthcare, CategoryBedding, CategoryTraining,
+		CategorySupplement, CategoryMultivitamin, CategoryTickTablet, CategoryTickSpray,
+		CategorySponge, CategoryCannedFood, CategoryDryFood,
 	}
 }
 
@@ -39,9 +48,32 @@ func (c PetCategory) Label() string {
 		return "Bedding"
 	case CategoryTraining:
 		return "Training"
+	case CategorySupplement:
+		return "Supplement"
+	case CategoryMultivitamin:
+		return "Multivitamin"
+	case CategoryTickTablet:
+		return "Tick tablet"
+	case CategoryTickSpray:
+		return "Tick spray"
+	case CategorySponge:
+		return "Sponge"
+	case CategoryCannedFood:
+		return "Canned food"
+	case CategoryDryFood:
+		return "Dry food"
 	default:
 		return string(c)
 	}
+}
+
+func (c PetCategory) Valid() bool {
+	for _, cat := range AllCategories() {
+		if c == cat {
+			return true
+		}
+	}
+	return false
 }
 
 type ProductStatus string

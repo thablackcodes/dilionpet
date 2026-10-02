@@ -412,7 +412,7 @@ a:hover { color: #555; }
 /* Floating category bar — boutique icons */
 .category-bar {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr));
   gap: 0.15rem;
   width: min(100% - 2 * var(--space), var(--max));
   margin: -1.65rem auto 0;

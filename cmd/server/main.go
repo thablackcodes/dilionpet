@@ -92,15 +92,20 @@ func main() {
 	_ = os.MkdirAll(uploadDir, 0o755)
 
 	h := &handlers.Handlers{
-		Products:  products,
-		Carts:     carts,
-		Orders:    orders,
-		Sessions:  sessionManager,
-		Tmpl:      tmpl,
-		TmplDir:   tmplDir,
-		UploadDir: uploadDir,
-		Reload:    cfg.Env != "production",
-		Logger:    logger,
+		Products:      products,
+		Carts:         carts,
+		Orders:        orders,
+		Sessions:      sessionManager,
+		Tmpl:          tmpl,
+		TmplDir:       tmplDir,
+		UploadDir:     uploadDir,
+		Reload:        cfg.Env != "production",
+		Logger:        logger,
+		LookupIP:      appmw.NewLimiter(8, time.Minute),
+		LookupEmail:   appmw.NewLimiter(12, time.Hour),
+		CheckoutLimit: appmw.NewLimiter(8, 10*time.Minute),
+		RateLimit:     appmw.NewLimiter(30, 10*time.Minute),
+		LoginLimit:    appmw.NewLimiter(8, 15*time.Minute),
 	}
 
 	r := chi.NewRouter()

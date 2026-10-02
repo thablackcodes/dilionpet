@@ -3,7 +3,9 @@
 DO $$ BEGIN
     CREATE TYPE pet_category AS ENUM (
         'FOOD', 'TOYS', 'ACCESSORIES', 'GROOMING',
-        'HEALTHCARE', 'BEDDING', 'TRAINING'
+        'HEALTHCARE', 'BEDDING', 'TRAINING',
+        'SUPPLEMENT', 'MULTIVITAMIN', 'TICK_TABLET', 'TICK_SPRAY',
+        'SPONGE', 'CANNED_FOOD', 'DRY_FOOD'
     );
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;

@@ -1,6 +1,7 @@
 {{define "rating-widget"}}
 {{with .Product}}
 <div class="rate-widget" id="rate-widget">
+  {{if $.Error}}<p class="form-error" role="alert">{{$.Error}}</p>{{end}}
   <p class="product-rating-summary">
     {{if gt .RatingCount 0}}
       <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
