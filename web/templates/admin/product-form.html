@@ -44,7 +44,7 @@
 
     <div class="admin-upload">
       <p class="admin-upload-label">Product photo</p>
-      <p class="muted admin-upload-hint">Take a photo or pick one from your phone. {{if .ImageURL}}Leave empty to keep the current photo.{{else}}Required for new products.{{end}}</p>
+      <p class="muted admin-upload-hint">Choose a photo from your files. {{if .ImageURL}}Leave empty to keep the current photo.{{else}}Required for new products.{{end}}</p>
       <input type="hidden" name="existing_image" value="{{.ImageURL}}">
       <div class="admin-upload-preview" data-image-preview>
         {{if .ImageURL}}
@@ -54,8 +54,8 @@
         {{end}}
       </div>
       <label class="admin-upload-btn">
-        <input type="file" name="image" accept="image/*" capture="environment" data-image-input {{if not .ID}}required{{end}}>
-        <span>{{if .ImageURL}}Replace photo{{else}}Choose / take photo{{end}}</span>
+        <input type="file" name="image" accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif" data-image-input {{if not .ID}}required{{end}}>
+        <span>{{if .ImageURL}}Replace photo{{else}}Choose photo{{end}}</span>
       </label>
     </div>
 
