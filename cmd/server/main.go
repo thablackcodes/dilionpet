@@ -106,6 +106,7 @@ func main() {
 		CheckoutLimit: appmw.NewLimiter(8, 10*time.Minute),
 		RateLimit:     appmw.NewLimiter(30, 10*time.Minute),
 		LoginLimit:    appmw.NewLimiter(8, 15*time.Minute),
+		OrdersLive:    handlers.NewOrderHub(),
 	}
 
 	r := chi.NewRouter()
@@ -122,6 +123,7 @@ func main() {
 	r.Get("/", h.Home)
 	r.Get("/shop", h.Shop)
 	r.Get("/products/{id}", h.ProductDetail)
+	r.Get("/media/products/{id}", h.ProductPhoto)
 	r.Post("/products/{id}/rate", h.RateProduct)
 	r.Get("/about", h.About)
 	r.Get("/reviews", h.Testimonials)
@@ -150,6 +152,7 @@ func main() {
 			pr.Post("/products/{id}", h.AdminProductUpdate)
 			pr.Post("/products/{id}/delete", h.AdminProductDelete)
 			pr.Get("/orders", h.AdminOrders)
+			pr.Get("/orders/live", h.AdminOrderLive)
 			pr.Get("/orders/{ref}", h.AdminOrderDetail)
 			pr.Post("/orders/{ref}/status", h.AdminOrderStatus)
 			pr.Post("/orders/{ref}/payment", h.AdminOrderPayment)
