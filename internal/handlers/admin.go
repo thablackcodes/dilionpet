@@ -484,15 +484,19 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		return services.ProductInput{}, "quantity must be a whole number"
 	}
 	imageURL := strings.TrimSpace(r.FormValue("existing_image"))
+	var imageBytes []byte
+	var imageMIME string
 	if file, hdr, err := r.FormFile("image"); err == nil {
 		_ = file.Close()
-		url, upErr := h.saveProductImage(hdr)
+		saved, upErr := h.saveProductImage(hdr)
 		if upErr != nil {
 			return services.ProductInput{}, upErr.Error()
 		}
-		if url != "" {
-			imageURL = url
+		if saved.URL != "" {
+			imageURL = saved.URL
 		}
+		imageBytes = saved.Data
+		imageMIME = saved.MIME
 	}
 	in := services.ProductInput{
 		Name:          strings.TrimSpace(r.FormValue("name")),
@@ -501,13 +505,15 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Quantity:      qty,
 		Category:      models.PetCategory(r.FormValue("category")),
 		ImageURL:      imageURL,
+		ImageBytes:    imageBytes,
+		ImageMIME:     imageMIME,
 		Featured:      r.FormValue("featured") == "1" || r.FormValue("featured") == "on",
 		ProductStatus: models.ProductStatus(r.FormValue("status")),
 	}
 	if in.ProductStatus == "" {
 		in.ProductStatus = models.StatusAvailable
 	}
-	if in.ImageURL == "" {
+	if in.ImageURL == "" && len(in.ImageBytes) == 0 {
 		return in, "add a product photo"
 	}
 	return in, ""
