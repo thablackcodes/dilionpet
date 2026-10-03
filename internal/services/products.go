@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pipthablack/dilionpet/internal/models"
@@ -15,9 +16,13 @@ import (
 
 var ErrInvalidRating = errors.New("rating must be 1–5")
 
+// publicImageSQL is the photo the shop should load. Uploaded bytes live in
+// image_data so a redeploy does not wipe them; older rows keep image_url.
+const publicImageSQL = `CASE WHEN p.image_data IS NOT NULL THEN '/media/products/' || p.id ELSE COALESCE(p.image_url, '') END`
+
 const productSelect = `
 	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
-	       p.category, COALESCE(p.image_url,''), p.featured, p.created_at,
+	       p.category, ` + publicImageSQL + `, p.featured, p.created_at,
 	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
 	FROM products p
 	LEFT JOIN (
@@ -304,6 +309,8 @@ type ProductInput struct {
 	Quantity      int
 	Category      models.PetCategory
 	ImageURL      string
+	ImageBytes    []byte
+	ImageMIME     string
 	Featured      bool
 	ProductStatus models.ProductStatus
 }
@@ -313,10 +320,20 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 		return nil, err
 	}
 	id := uuid.NewString()
+	imageURL := in.ImageURL
+	var data []byte
+	var mime any
+	if len(in.ImageBytes) > 0 {
+		imageURL = "/media/products/" + id
+		data = in.ImageBytes
+		if in.ImageMIME != "" {
+			mime = in.ImageMIME
+		}
+	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO products (id, name, description, price, quantity, category, image_url, featured, product_status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.ImageURL, in.Featured, string(in.ProductStatus))
+		INSERT INTO products (id, name, description, price, quantity, category, image_url, featured, product_status, image_data, image_mime)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), imageURL, in.Featured, string(in.ProductStatus), data, mime)
 	if err != nil {
 		return nil, err
 	}
@@ -327,12 +344,30 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
-	tag, err := s.pool.Exec(ctx, `
-		UPDATE products
-		SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
-		    image_url = $7, featured = $8, product_status = $9
-		WHERE id = $1
-	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.ImageURL, in.Featured, string(in.ProductStatus))
+	var (
+		tag pgconn.CommandTag
+		err error
+	)
+	if len(in.ImageBytes) > 0 {
+		var mime any
+		if in.ImageMIME != "" {
+			mime = in.ImageMIME
+		}
+		tag, err = s.pool.Exec(ctx, `
+			UPDATE products
+			SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
+			    image_url = $7, featured = $8, product_status = $9,
+			    image_data = $10, image_mime = $11
+			WHERE id = $1
+		`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), "/media/products/"+id, in.Featured, string(in.ProductStatus), in.ImageBytes, mime)
+	} else {
+		tag, err = s.pool.Exec(ctx, `
+			UPDATE products
+			SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
+			    featured = $7, product_status = $8
+			WHERE id = $1
+		`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.Featured, string(in.ProductStatus))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -340,6 +375,19 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 		return nil, nil
 	}
 	return s.GetByID(ctx, id)
+}
+
+func (s *ProductService) Image(ctx context.Context, id string) ([]byte, string, error) {
+	var data []byte
+	var mime *string
+	err := s.pool.QueryRow(ctx, `SELECT image_data, image_mime FROM products WHERE id = $1`, id).Scan(&data, &mime)
+	if err != nil {
+		return nil, "", err
+	}
+	if mime == nil {
+		return data, "", nil
+	}
+	return data, *mime, nil
 }
 
 var ErrProductInOrders = errors.New("product appears on past orders")
@@ -385,7 +433,8 @@ func (s *ProductService) LowStockList(ctx context.Context, threshold, limit int)
 		limit = 6
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, quantity, COALESCE(image_url, '')
+		SELECT id, name, quantity,
+		       CASE WHEN image_data IS NOT NULL THEN '/media/products/' || id ELSE COALESCE(image_url, '') END
 		FROM products
 		WHERE quantity <= $1 AND product_status = 'AVAILABLE'
 		ORDER BY quantity ASC, name ASC
