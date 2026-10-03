@@ -21,6 +21,8 @@ const (
 	CategorySponge       PetCategory = "SPONGE"
 	CategoryCannedFood   PetCategory = "CANNED_FOOD"
 	CategoryDryFood      PetCategory = "DRY_FOOD"
+	CategoryDogCarrier   PetCategory = "DOG_CARRIER"
+	CategoryCages        PetCategory = "CAGES"
 )
 
 func AllCategories() []PetCategory {
@@ -29,6 +31,7 @@ func AllCategories() []PetCategory {
 		CategoryGrooming, CategoryHealthcare, CategoryBedding, CategoryTraining,
 		CategorySupplement, CategoryMultivitamin, CategoryTickTablet, CategoryTickSpray,
 		CategorySponge, CategoryCannedFood, CategoryDryFood,
+		CategoryDogCarrier, CategoryCages,
 	}
 }
 
@@ -62,6 +65,10 @@ func (c PetCategory) Label() string {
 		return "Canned food"
 	case CategoryDryFood:
 		return "Dry food"
+	case CategoryDogCarrier:
+		return "Dogs carrier"
+	case CategoryCages:
+		return "Cages"
 	default:
 		return string(c)
 	}
