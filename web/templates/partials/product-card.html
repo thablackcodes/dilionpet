@@ -15,6 +15,7 @@
   <div class="product-card-body">
     <p class="eyebrow">{{categoryLabel .Category}}</p>
     <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
+    {{if .Description}}<p class="card-desc">{{.Description}}</p>{{end}}
     <p class="price">{{money .Price}}</p>
     {{if gt .RatingCount 0}}
     <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
