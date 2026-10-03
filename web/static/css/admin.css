@@ -45,6 +45,76 @@ a:hover { color: #555; }
   gap: 0.75rem;
 }
 
+.admin-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.admin-sound {
+  appearance: none;
+  border: 1px solid #c5d6ee;
+  background: transparent;
+  color: #fff;
+  border-radius: 0.55rem;
+  padding: 0.4rem 0.7rem;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.admin-sound.is-on {
+  border-color: #8fd18a;
+  color: #d8f5d4;
+}
+
+.admin-order-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  margin-left: 0.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #e6c200;
+  color: #222;
+  font-size: 0.68rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.admin-order-badge[hidden] { display: none; }
+
+.admin-order-alert {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 80;
+  width: min(22rem, calc(100% - 2rem));
+  padding: 0.9rem 1rem;
+  border-radius: 0.9rem;
+  background: #142c52;
+  color: #fff;
+  box-shadow: 0 16px 36px rgba(20, 44, 82, 0.28);
+}
+
+.admin-order-alert p { margin: 0 0 0.55rem; line-height: 1.4; }
+
+.admin-order-alert a {
+  color: #fff;
+  font-weight: 600;
+}
+
+.admin-order-alert button {
+  appearance: none;
+  margin-left: 0.75rem;
+  border: 0;
+  background: transparent;
+  color: #c5d6ee;
+  font: inherit;
+  cursor: pointer;
+}
+
 .admin-brand {
   font-family: var(--font-display);
   font-size: 1.1rem;
