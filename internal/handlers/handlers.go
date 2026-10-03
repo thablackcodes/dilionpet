@@ -37,6 +37,7 @@ type Handlers struct {
 	CheckoutLimit *middleware.Limiter
 	RateLimit     *middleware.Limiter
 	LoginLimit    *middleware.Limiter
+	OrdersLive    *OrderHub
 }
 
 type pageData struct {
@@ -500,6 +501,13 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 			FormAddress: in.Address,
 		})
 		return
+	}
+	if h.OrdersLive != nil {
+		h.OrdersLive.Publish(orderNote{
+			Reference: order.Reference,
+			Name:      order.CustomerName,
+			Total:     order.TotalAmount,
+		})
 	}
 	http.Redirect(w, r, "/order/"+order.Reference, http.StatusSeeOther)
 }
