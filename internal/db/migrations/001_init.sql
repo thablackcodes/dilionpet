@@ -5,7 +5,8 @@ DO $$ BEGIN
         'FOOD', 'TOYS', 'ACCESSORIES', 'GROOMING',
         'HEALTHCARE', 'BEDDING', 'TRAINING',
         'SUPPLEMENT', 'MULTIVITAMIN', 'TICK_TABLET', 'TICK_SPRAY',
-        'SPONGE', 'CANNED_FOOD', 'DRY_FOOD'
+        'SPONGE', 'CANNED_FOOD', 'DRY_FOOD',
+        'DOG_CARRIER', 'CAGES'
     );
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
