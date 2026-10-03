@@ -65,7 +65,9 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		}
 		row := s.pool.QueryRow(ctx, `
 			SELECT id, name, COALESCE(description,''), product_status, price, quantity,
-			       category, COALESCE(image_url,''), featured, created_at,
+			       category,
+			       CASE WHEN image_data IS NOT NULL THEN '/media/products/' || id ELSE COALESCE(image_url,'') END,
+			       featured, created_at,
 			       0::float8, 0::int
 			FROM products WHERE id = $1
 		`, item.ProductID)
@@ -291,7 +293,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.price_per_item, oi.total_price,
-		       p.name, COALESCE(p.image_url,'')
+		       p.name, CASE WHEN p.image_data IS NOT NULL THEN '/media/products/' || p.id ELSE COALESCE(p.image_url,'') END
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
 		WHERE oi.order_id = $1
