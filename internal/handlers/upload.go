@@ -172,9 +172,13 @@ func (h *Handlers) ProductPhoto(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, mime, err := h.Products.Image(r.Context(), id)
-	if err != nil || len(data) == 0 {
+	data, remoteURL, mime, err := h.Products.Image(r.Context(), id)
+	if err != nil || (len(data) == 0 && remoteURL == "") {
 		http.NotFound(w, r)
+		return
+	}
+	if len(data) == 0 {
+		http.Redirect(w, r, remoteURL, http.StatusFound)
 		return
 	}
 	if mime == "" {

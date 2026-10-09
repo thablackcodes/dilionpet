@@ -16,7 +16,7 @@
     <p class="eyebrow">{{categoryLabel .Category}}</p>
     <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
     {{if .Description}}<p class="card-desc">{{.Description}}</p>{{end}}
-    <p class="price">{{money .Price}}</p>
+    <p class="price">{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}</p>
     {{if gt .RatingCount 0}}
     <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
       <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
@@ -33,7 +33,7 @@
             data-id="{{.ID}}"
             data-name="{{.Name}}"
             data-price="{{printf "%.0f" .Price}}"
-            data-image="{{.ImageURL}}">
+            data-image="{{.ImageURL}}"{{if .PerKg}} data-perkg="1"{{end}}>
       Add to cart
     </button>
     {{else}}

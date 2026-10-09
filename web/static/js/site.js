@@ -151,6 +151,31 @@
     window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   };
 
+  document.querySelectorAll("[data-gallery-stage]").forEach((stage) => {
+    const root = stage.closest(".product-detail-media");
+    const main = stage.querySelector("[data-gallery-main]");
+    const prev = stage.querySelector("[data-gallery-prev]");
+    const next = stage.querySelector("[data-gallery-next]");
+    if (!root || !main) return;
+    const thumbs = [...root.querySelectorAll("[data-gallery-thumb]")];
+    if (thumbs.length < 2) return;
+    let index = 0;
+    const show = (i) => {
+      index = (i + thumbs.length) % thumbs.length;
+      main.src = thumbs[index].dataset.src;
+      thumbs.forEach((t, ti) => t.classList.toggle("is-active", ti === index));
+    };
+    prev?.addEventListener("click", () => show(index - 1));
+    next?.addEventListener("click", () => show(index + 1));
+    thumbs.forEach((t, ti) => t.addEventListener("click", () => show(ti)));
+    document.addEventListener("keydown", (e) => {
+      if (root.closest("main") && !document.querySelector("input:focus, textarea:focus, select:focus")) {
+        if (e.key === "ArrowLeft") show(index - 1);
+        if (e.key === "ArrowRight") show(index + 1);
+      }
+    });
+  });
+
   document.body.addEventListener("htmx:beforeRequest", (e) => {
     const target = e.detail.target;
     if (target && target.id === "product-grid-wrap") {

@@ -340,6 +340,12 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	images, err := h.Products.Images(r.Context(), id)
+	if err != nil {
+		h.Logger.Error("product images", "err", err)
+	} else {
+		p.Images = images
+	}
 	my, err := h.Products.GetMyRating(r.Context(), id, middleware.GuestID(r))
 	if err != nil {
 		h.Logger.Error("my rating", "err", err)

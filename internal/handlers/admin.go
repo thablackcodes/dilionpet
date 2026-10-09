@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -326,6 +327,12 @@ func (h *Handlers) AdminProductEdit(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	images, err := h.Products.Images(r.Context(), id)
+	if err != nil {
+		h.Logger.Error("admin product images", "err", err)
+	} else {
+		p.Images = images
+	}
 	h.adminRender(w, r, "admin-product-form.html", adminData{
 		Title:   "Edit product — Admin",
 		Active:  "products",
@@ -337,24 +344,20 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	in, errMsg := parseProductForm(h, r)
 	if errMsg != "" {
-		p := productFromInput(in)
-		p.ID = id
 		h.adminRender(w, r, "admin-product-form.html", adminData{
 			Title:   "Edit product — Admin",
 			Active:  "products",
-			Product: p,
+			Product: h.productFormSnapshot(r.Context(), id, in),
 			Error:   errMsg,
 		})
 		return
 	}
 	p, err := h.Products.Update(r.Context(), id, in)
 	if err != nil {
-		prod := productFromInput(in)
-		prod.ID = id
 		h.adminRender(w, r, "admin-product-form.html", adminData{
 			Title:   "Edit product — Admin",
 			Active:  "products",
-			Product: prod,
+			Product: h.productFormSnapshot(r.Context(), id, in),
 			Error:   err.Error(),
 		})
 		return
@@ -469,7 +472,7 @@ func (h *Handlers) AdminOrderPayment(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, string) {
-	if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
+	if err := r.ParseMultipartForm(10 * maxUploadBytes); err != nil {
 		// fall back for non-multipart
 		if err2 := r.ParseForm(); err2 != nil {
 			return services.ProductInput{}, "bad form"
@@ -483,38 +486,44 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	if err != nil {
 		return services.ProductInput{}, "quantity must be a whole number"
 	}
-	imageURL := strings.TrimSpace(r.FormValue("existing_image"))
-	var imageBytes []byte
-	var imageMIME string
-	if file, hdr, err := r.FormFile("image"); err == nil {
-		_ = file.Close()
-		saved, upErr := h.saveProductImage(hdr)
-		if upErr != nil {
-			return services.ProductInput{}, upErr.Error()
+
+	// Kept existing photos come in as hidden fields; new ones as files.
+	var images []services.ProductImageInput
+	for _, id := range r.Form["keep_image"] {
+		id = strings.TrimSpace(id)
+		if id != "" {
+			images = append(images, services.ProductImageInput{ExistingID: id})
 		}
-		if saved.URL != "" {
-			imageURL = saved.URL
-		}
-		imageBytes = saved.Data
-		imageMIME = saved.MIME
 	}
+	if r.MultipartForm != nil {
+		for _, fh := range r.MultipartForm.File["images"] {
+			saved, upErr := h.saveProductImage(fh)
+			if upErr != nil {
+				return services.ProductInput{}, upErr.Error()
+			}
+			images = append(images, services.ProductImageInput{Data: saved.Data, MIME: saved.MIME, URL: saved.URL})
+		}
+	}
+	if len(images) > services.MaxProductImages {
+		return services.ProductInput{}, fmt.Sprintf("you can add up to %d photos", services.MaxProductImages)
+	}
+	if len(images) == 0 {
+		return services.ProductInput{}, "add at least one product photo"
+	}
+
 	in := services.ProductInput{
 		Name:          strings.TrimSpace(r.FormValue("name")),
 		Description:   strings.TrimSpace(r.FormValue("description")),
 		Price:         price,
 		Quantity:      qty,
 		Category:      models.PetCategory(r.FormValue("category")),
-		ImageURL:      imageURL,
-		ImageBytes:    imageBytes,
-		ImageMIME:     imageMIME,
+		PerKg:         r.FormValue("per_kg") == "1" || r.FormValue("per_kg") == "on",
+		Images:        images,
 		Featured:      r.FormValue("featured") == "1" || r.FormValue("featured") == "on",
 		ProductStatus: models.ProductStatus(r.FormValue("status")),
 	}
 	if in.ProductStatus == "" {
 		in.ProductStatus = models.StatusAvailable
-	}
-	if in.ImageURL == "" && len(in.ImageBytes) == 0 {
-		return in, "add a product photo"
 	}
 	return in, ""
 }
@@ -526,8 +535,20 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Price:         in.Price,
 		Quantity:      in.Quantity,
 		Category:      in.Category,
-		ImageURL:      in.ImageURL,
+		PerKg:         in.PerKg,
 		Featured:      in.Featured,
 		ProductStatus: in.ProductStatus,
 	}
+}
+
+
+func (h *Handlers) productFormSnapshot(ctx context.Context, id string, in services.ProductInput) *models.Product {
+	p := productFromInput(in)
+	p.ID = id
+	if cur, err := h.Products.GetByID(ctx, id); err == nil && cur != nil {
+		if images, ierr := h.Products.Images(ctx, id); ierr == nil {
+			p.Images = images
+		}
+	}
+	return p
 }

@@ -16,16 +16,67 @@
   const nav = document.querySelector(".admin-nav");
   if (nav) watchOrders(nav);
 
-  document.querySelectorAll("[data-image-input]").forEach((input) => {
-    const wrap = input.closest(".admin-upload");
-    const preview = wrap?.querySelector("[data-image-preview]");
-    if (!preview) return;
-    input.addEventListener("change", () => {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      preview.innerHTML = `<img src="${url}" alt="Selected photo">`;
+  const MAX_PHOTOS = 5;
+  document.querySelectorAll("[data-gallery]").forEach((gallery) => {
+    const input = gallery.querySelector("[data-images-input]");
+    const btn = gallery.querySelector("[data-images-btn]");
+    if (!input) return;
+
+    const items = () => [...gallery.querySelectorAll("[data-gallery-item]")]
+      .filter((el) => !el.hasAttribute("data-gallery-new"));
+    const totalItems = () => gallery.querySelectorAll("[data-gallery-item]").length;
+
+    function refresh() {
+      const count = totalItems();
+      if (btn) btn.hidden = count >= MAX_PHOTOS;
+    }
+
+    function syncFiles(files) {
+      const dt = new DataTransfer();
+      files.forEach((f) => dt.items.add(f));
+      input.files = dt.files;
+      [...gallery.querySelectorAll("[data-gallery-item][data-gallery-new]")]
+        .forEach((el, i) => el.dataset.galleryIndex = String(i));
+    }
+
+    gallery.addEventListener("click", (e) => {
+      const remove = e.target.closest("[data-gallery-remove]");
+      if (!remove) return;
+      const item = remove.closest("[data-gallery-item]");
+      if (!item) return;
+      if (item.hasAttribute("data-gallery-new")) {
+        const files = Array.from(input.files || []);
+        files.splice(Number(item.dataset.galleryIndex || 0), 1);
+        syncFiles(files);
+      }
+      item.remove();
+      refresh();
     });
+
+    input.addEventListener("change", () => {
+      const files = Array.from(input.files || []);
+      const room = MAX_PHOTOS - items().length;
+      const chosen = files.slice(0, room);
+      if (files.length > room) {
+        alert("You can add up to " + MAX_PHOTOS + " photos per product.");
+        syncFiles(chosen);
+      }
+      gallery.querySelectorAll("[data-gallery-item][data-gallery-new]").forEach((el) => el.remove());
+      chosen.forEach((file, i) => {
+        const item = document.createElement("div");
+        item.className = "admin-gallery-item";
+        item.setAttribute("data-gallery-item", "");
+        item.setAttribute("data-gallery-new", "");
+        item.dataset.galleryIndex = String(i);
+        item.innerHTML =
+          '<img src="' + URL.createObjectURL(file) + '" alt="New photo">' +
+          '<button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>';
+        gallery.appendChild(item);
+      });
+      refresh();
+    });
+
+    refresh();
   });
 
   function watchOrders(nav) {

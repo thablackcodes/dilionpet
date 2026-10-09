@@ -147,6 +147,13 @@ func (s PaymentStatus) Label() string {
 	}
 }
 
+type ProductImage struct {
+	ID        string
+	ProductID string
+	Position  int
+	ImageURL  string
+}
+
 type Product struct {
 	ID            string
 	Name          string
@@ -155,7 +162,9 @@ type Product struct {
 	Price         float64
 	Quantity      int
 	Category      PetCategory
-	ImageURL      string
+	PerKg         bool           // sold by weight; price is per kilogram
+	ImageURL      string         // primary / thumbnail image
+	Images        []ProductImage // full gallery, ordered
 	Featured      bool
 	CreatedAt     time.Time
 	RatingAvg     float64 // 0 when no ratings yet

@@ -43,20 +43,27 @@
       </label>
     </div>
 
+    <label class="admin-check">
+      <input type="checkbox" name="per_kg" value="1" {{if .PerKg}}checked{{end}}>
+      Sold per kilogram (kg)
+    </label>
+    <p class="muted admin-upload-hint">Turn this on for food and treats sold by weight. The price above is then the price per kg.</p>
+
     <div class="admin-upload">
-      <p class="admin-upload-label">Product photo</p>
-      <p class="muted admin-upload-hint">Choose a photo from your files. {{if .ImageURL}}Leave empty to keep the current photo.{{else}}Required for new products.{{end}}</p>
-      <input type="hidden" name="existing_image" value="{{.ImageURL}}">
-      <div class="admin-upload-preview" data-image-preview>
-        {{if .ImageURL}}
-        <img src="{{.ImageURL}}" alt="Current product photo">
-        {{else}}
-        <span class="admin-upload-placeholder">No photo yet</span>
+      <p class="admin-upload-label">Product photos <span class="muted">(up to 5)</span></p>
+      <p class="muted admin-upload-hint">Choose one or more photos at once. The first photo is the main one shown in the shop. {{if .ID}}Use the ✕ on a photo to remove it.{{end}}</p>
+      <div class="admin-gallery" data-gallery>
+        {{range .Images}}
+        <div class="admin-gallery-item" data-gallery-item data-id="{{.ID}}">
+          <img src="{{.ImageURL}}" alt="Product photo">
+          <input type="hidden" name="keep_image" value="{{.ID}}">
+          <button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>
+        </div>
         {{end}}
       </div>
-      <label class="admin-upload-btn">
-        <input type="file" name="image" accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif" data-image-input {{if not .ID}}required{{end}}>
-        <span>{{if .ImageURL}}Replace photo{{else}}Choose photo{{end}}</span>
+      <label class="admin-upload-btn" data-images-btn>
+        <input type="file" name="images" accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif" multiple {{if not .ID}}required{{end}} data-images-input>
+        <span>Add photos</span>
       </label>
     </div>
 

@@ -64,12 +64,11 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			return nil, ErrProductMissing
 		}
 		row := s.pool.QueryRow(ctx, `
-			SELECT id, name, COALESCE(description,''), product_status, price, quantity,
-			       category,
-			       CASE WHEN image_data IS NOT NULL THEN '/media/products/' || id ELSE COALESCE(image_url,'') END,
-			       featured, created_at,
+			SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
+			       p.category, p.per_kg, `+publicImageSQL+`,
+			       p.featured, p.created_at,
 			       0::float8, 0::int
-			FROM products WHERE id = $1
+			FROM products p WHERE p.id = $1
 		`, item.ProductID)
 		p, err := scanProduct(row)
 		if err == pgx.ErrNoRows {
@@ -293,7 +292,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.price_per_item, oi.total_price,
-		       p.name, CASE WHEN p.image_data IS NOT NULL THEN '/media/products/' || p.id ELSE COALESCE(p.image_url,'') END
+		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
 		WHERE oi.order_id = $1
@@ -306,10 +305,11 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 	for rows.Next() {
 		var item models.OrderItem
 		var name, img string
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PricePerItem, &item.TotalPrice, &name, &img); err != nil {
+		var perKg bool
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PricePerItem, &item.TotalPrice, &name, &perKg, &img); err != nil {
 			return nil, err
 		}
-		item.Product = &models.Product{ID: item.ProductID, Name: name, ImageURL: img}
+		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}
 		items = append(items, item)
 	}
 	return items, rows.Err()

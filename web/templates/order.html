@@ -23,7 +23,7 @@
       <ul class="order-items">
         {{range .Items}}
         <li>
-          <span>{{.Quantity}}× {{.Product.Name}}</span>
+          <span>{{.Quantity}}{{if .Product.PerKg}} kg{{else}}×{{end}} {{.Product.Name}}</span>
           <span>{{money .TotalPrice}}</span>
         </li>
         {{end}}

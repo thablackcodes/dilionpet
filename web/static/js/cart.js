@@ -50,13 +50,13 @@
   const subtotal = (cart = load()) =>
     cart.items.reduce((n, i) => n + (i.price || 0) * (i.qty || 0), 0);
 
-  const add = ({ id, name, price, image, qty = 1 }) => {
+  const add = ({ id, name, price, image, perkg, qty = 1 }) => {
     if (!id) return load();
     const cart = load();
     const existing = cart.items.find((i) => i.id === id);
     const q = Math.max(1, parseInt(qty, 10) || 1);
     if (existing) existing.qty += q;
-    else cart.items.push({ id, name, price: Number(price) || 0, image: image || "", qty: q });
+    else cart.items.push({ id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", qty: q });
     return save(cart);
   };
 
@@ -130,7 +130,7 @@
                   <img src="${i.image || ""}" alt="">
                   <div class="cart-product-copy">
                     <h3>${escapeHtml(i.name)}</h3>
-                    <p class="cart-unit">${money(i.price)} each</p>
+                    <p class="cart-unit">${money(i.price)} ${i.perkg ? "per kg" : "each"}</p>
                     <button type="button" class="cart-remove" data-cart-remove="${i.id}">Remove</button>
                   </div>
                 </div>
@@ -179,7 +179,7 @@
         <ul class="checkout-lines">
           ${cart.items
             .map(
-              (i) => `<li><span>${i.qty}× ${escapeHtml(i.name)}</span><span>${money(i.price * i.qty)}</span></li>`
+              (i) => `<li><span>${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}</span><span>${money(i.price * i.qty)}</span></li>`
             )
             .join("")}
         </ul>
@@ -242,6 +242,7 @@
           name: btn.dataset.name || el.dataset.name,
           price: btn.dataset.price || el.dataset.price,
           image: btn.dataset.image || el.dataset.image,
+          perkg: btn.dataset.perkg !== undefined ? btn.dataset.perkg : el.dataset.perkg,
           qty,
         });
         showToast("Added to cart", "ok");

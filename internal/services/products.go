@@ -16,13 +16,19 @@ import (
 
 var ErrInvalidRating = errors.New("rating must be 1–5")
 
-// publicImageSQL is the photo the shop should load. Uploaded bytes live in
-// image_data so a redeploy does not wipe them; older rows keep image_url.
-const publicImageSQL = `CASE WHEN p.image_data IS NOT NULL THEN '/media/products/' || p.id ELSE COALESCE(p.image_url, '') END`
+// publicImageSQL is the photo the shop should load. Photos live in
+// product_images (first row wins); older products fall back to the legacy
+// image_data / image_url columns on the products row.
+const publicImageSQL = `CASE
+	WHEN EXISTS (SELECT 1 FROM product_images pi WHERE pi.product_id = p.id)
+		THEN (SELECT '/media/products/' || pi2.id FROM product_images pi2 WHERE pi2.product_id = p.id ORDER BY pi2.position, pi2.created_at, pi2.id LIMIT 1)
+	WHEN p.image_data IS NOT NULL THEN '/media/products/' || p.id
+	ELSE COALESCE(p.image_url, '')
+END`
 
 const productSelect = `
 	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
-	       p.category, ` + publicImageSQL + `, p.featured, p.created_at,
+	       p.category, p.per_kg, ` + publicImageSQL + `, p.featured, p.created_at,
 	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
 	FROM products p
 	LEFT JOIN (
@@ -206,6 +212,15 @@ func (s *ProductService) SeedIfEmpty(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("seed product %s: %w", p.Name, err)
 		}
+		if p.ImageURL != "" {
+			_, err = s.pool.Exec(ctx, `
+				INSERT INTO product_images (id, product_id, position, image_data, image_mime, image_url)
+				VALUES ($1,$2,0,NULL,NULL,$3)
+			`, newImageID(), id, p.ImageURL)
+			if err != nil {
+				return fmt.Errorf("seed image %s: %w", p.Name, err)
+			}
+		}
 	}
 	return nil
 }
@@ -279,7 +294,7 @@ func scanProduct(row scannable) (*models.Product, error) {
 	var status, category string
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity,
-		&category, &p.ImageURL, &p.Featured, &p.CreatedAt,
+		&category, &p.PerKg, &p.ImageURL, &p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
 	)
 	if err != nil {
@@ -302,15 +317,25 @@ func scanProducts(rows pgx.Rows) ([]models.Product, error) {
 	return out, rows.Err()
 }
 
+const MaxProductImages = 5
+
+// ProductImageInput describes one photo of a product. Keep an existing photo
+// by sending its ID; upload a new one by sending Data/MIME (or a remote URL).
+type ProductImageInput struct {
+	ExistingID string // kept existing row id on update
+	Data       []byte
+	MIME       string
+	URL        string
+}
+
 type ProductInput struct {
 	Name          string
 	Description   string
 	Price         float64
 	Quantity      int
 	Category      models.PetCategory
-	ImageURL      string
-	ImageBytes    []byte
-	ImageMIME     string
+	PerKg         bool
+	Images        []ProductImageInput
 	Featured      bool
 	ProductStatus models.ProductStatus
 }
@@ -319,22 +344,53 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
+	if len(in.Images) == 0 {
+		return nil, fmt.Errorf("add at least one product photo")
+	}
+	if len(in.Images) > MaxProductImages {
+		return nil, fmt.Errorf("you can add up to %d photos per product", MaxProductImages)
+	}
+
 	id := uuid.NewString()
-	imageURL := in.ImageURL
-	var data []byte
-	var mime any
-	if len(in.ImageBytes) > 0 {
-		imageURL = "/media/products/" + id
-		data = in.ImageBytes
-		if in.ImageMIME != "" {
-			mime = in.ImageMIME
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO products (id, name, description, price, quantity, category, per_kg, image_url, featured, product_status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.PerKg, "/media/products/"+newImageID(), in.Featured, string(in.ProductStatus))
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		firstID   string
+		firstData []byte
+		firstMIME any
+	)
+	for i, img := range in.Images {
+		imageID, err := s.insertProductImage(ctx, tx, id, i, img)
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			firstID = imageID
+			firstData = img.Data
+			if img.MIME != "" {
+				firstMIME = img.MIME
+			}
 		}
 	}
-	_, err := s.pool.Exec(ctx, `
-		INSERT INTO products (id, name, description, price, quantity, category, image_url, featured, product_status, image_data, image_mime)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), imageURL, in.Featured, string(in.ProductStatus), data, mime)
-	if err != nil {
+	if firstID != "" {
+		if _, err := tx.Exec(ctx, `UPDATE products SET image_url = $2, image_data = $3, image_mime = $4 WHERE id = $1`, id, "/media/products/"+firstID, firstData, firstMIME); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return s.GetByID(ctx, id)
@@ -344,50 +400,182 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
-	var (
-		tag pgconn.CommandTag
-		err error
-	)
-	if len(in.ImageBytes) > 0 {
-		var mime any
-		if in.ImageMIME != "" {
-			mime = in.ImageMIME
-		}
-		tag, err = s.pool.Exec(ctx, `
-			UPDATE products
-			SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
-			    image_url = $7, featured = $8, product_status = $9,
-			    image_data = $10, image_mime = $11
-			WHERE id = $1
-		`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), "/media/products/"+id, in.Featured, string(in.ProductStatus), in.ImageBytes, mime)
-	} else {
-		tag, err = s.pool.Exec(ctx, `
-			UPDATE products
-			SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
-			    featured = $7, product_status = $8
-			WHERE id = $1
-		`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.Featured, string(in.ProductStatus))
+	if len(in.Images) == 0 {
+		return nil, fmt.Errorf("add at least one product photo")
 	}
+	if len(in.Images) > MaxProductImages {
+		return nil, fmt.Errorf("you can add up to %d photos per product", MaxProductImages)
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Existing rows that are no longer kept get removed.
+	kept := make(map[string]bool, len(in.Images))
+	for _, img := range in.Images {
+		if img.ExistingID != "" {
+			kept[img.ExistingID] = true
+		}
+	}
+	existing, err := s.imageIDs(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, eid := range existing {
+		if !kept[eid] {
+			if _, err := tx.Exec(ctx, `DELETE FROM product_images WHERE id = $1`, eid); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	firstURL := "/media/products/" + newImageID()
+	if len(in.Images[0].Data) == 0 && in.Images[0].ExistingID == "" && in.Images[0].URL != "" {
+		firstURL = in.Images[0].URL
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE products
+		SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
+		    per_kg = $7, image_url = $8, featured = $9, product_status = $10
+		WHERE id = $1
+	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
 		return nil, nil
 	}
+
+	// First photo wins the legacy products.image_url column, so cards and the
+	// cart keep a single stable thumbnail even with multiple photos.
+	firstID := ""
+	for i, img := range in.Images {
+		imageID, err := s.insertProductImage(ctx, tx, id, i, img)
+		if err != nil {
+			return nil, err
+		}
+		if i == 0 {
+			firstID = imageID
+		}
+	}
+	if firstID != "" {
+		if _, err := tx.Exec(ctx, `UPDATE products SET image_url = $2 WHERE id = $1`, id, "/media/products/"+firstID); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return s.GetByID(ctx, id)
 }
 
-func (s *ProductService) Image(ctx context.Context, id string) ([]byte, string, error) {
+func newImageID() string {
+	return uuid.NewString()
+}
+
+// execer and queryExecer are satisfied by both *pgxpool.Pool and *pgx.Tx.
+type execer interface {
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+}
+
+type queryExecer interface {
+	execer
+	Query(ctx context.Context, sql string, arguments ...any) (pgx.Rows, error)
+}
+
+// insertProductImage keeps the position of an existing photo or inserts a new
+// one with the given position. Position zero is the shop's main photo. It
+// returns the product_images row id of the photo.
+func (s *ProductService) insertProductImage(ctx context.Context, q execer, productID string, position int, img ProductImageInput) (string, error) {
+	if img.ExistingID != "" {
+		if _, err := q.Exec(ctx, `UPDATE product_images SET position = $2 WHERE id = $1`, img.ExistingID, position); err != nil {
+			return "", err
+		}
+		return img.ExistingID, nil
+	}
+	imageID := newImageID()
+	imageURL := img.URL
 	var data []byte
-	var mime *string
-	err := s.pool.QueryRow(ctx, `SELECT image_data, image_mime FROM products WHERE id = $1`, id).Scan(&data, &mime)
+	var mime any
+	if len(img.Data) > 0 {
+		imageURL = "/media/products/" + imageID
+		data = img.Data
+		if img.MIME != "" {
+			mime = img.MIME
+		}
+	}
+	if _, err := q.Exec(ctx, `
+		INSERT INTO product_images (id, product_id, position, image_data, image_mime, image_url)
+		VALUES ($1,$2,$3,$4,$5,$6)
+	`, imageID, productID, position, data, mime, imageURL); err != nil {
+		return "", err
+	}
+	return imageID, nil
+}
+
+func (s *ProductService) imageIDs(ctx context.Context, q queryExecer, productID string) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT id FROM product_images WHERE product_id = $1 ORDER BY position, created_at`, productID)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	if mime == nil {
-		return data, "", nil
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
 	}
-	return data, *mime, nil
+	return ids, rows.Err()
+}
+
+func (s *ProductService) Images(ctx context.Context, productID string) ([]models.ProductImage, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, product_id, position,
+		       CASE WHEN image_data IS NOT NULL THEN '/media/products/' || id ELSE COALESCE(image_url, '') END
+		FROM product_images
+		WHERE product_id = $1
+		ORDER BY position, created_at, id
+	`, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.ProductImage
+	for rows.Next() {
+		var img models.ProductImage
+		if err := rows.Scan(&img.ID, &img.ProductID, &img.Position, &img.ImageURL); err != nil {
+			return nil, err
+		}
+		out = append(out, img)
+	}
+	return out, rows.Err()
+}
+
+// Image returns a single uploaded photo. remoteURL is non-empty when the row
+// only holds a remote image_url (no bytes), which the handler should redirect to.
+func (s *ProductService) Image(ctx context.Context, id string) (data []byte, remoteURL, mime string, err error) {
+	var (
+		imageURL *string
+		mimePtr  *string
+	)
+	err = s.pool.QueryRow(ctx, `SELECT image_data, image_url, image_mime FROM product_images WHERE id = $1`, id).
+		Scan(&data, &imageURL, &mimePtr)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if imageURL != nil {
+		remoteURL = *imageURL
+	}
+	if mimePtr != nil {
+		mime = *mimePtr
+	}
+	return data, remoteURL, mime, nil
 }
 
 var ErrProductInOrders = errors.New("product appears on past orders")
@@ -433,11 +621,10 @@ func (s *ProductService) LowStockList(ctx context.Context, threshold, limit int)
 		limit = 6
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, name, quantity,
-		       CASE WHEN image_data IS NOT NULL THEN '/media/products/' || id ELSE COALESCE(image_url, '') END
-		FROM products
-		WHERE quantity <= $1 AND product_status = 'AVAILABLE'
-		ORDER BY quantity ASC, name ASC
+		SELECT p.id, p.name, p.quantity, `+publicImageSQL+`
+		FROM products p
+		WHERE p.quantity <= $1 AND p.product_status = 'AVAILABLE'
+		ORDER BY p.quantity ASC, p.name ASC
 		LIMIT $2
 	`, threshold, limit)
 	if err != nil {

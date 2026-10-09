@@ -44,7 +44,7 @@
           {{if and .Product .Product.ImageURL}}
           <img src="{{.Product.ImageURL}}" alt="" width="40" height="40">
           {{end}}
-          {{.Quantity}}× {{if .Product}}{{.Product.Name}}{{else}}item{{end}}
+          {{.Quantity}}{{if and .Product .Product.PerKg}} kg{{else}}×{{end}} {{if .Product}}{{.Product.Name}}{{else}}item{{end}}
         </span>
         <span>{{money .TotalPrice}}</span>
       </li>
