@@ -31,7 +31,14 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	}
 	cfg.MaxConns = 10
 	cfg.MinConns = 1
-	cfg.MaxConnLifetime = time.Hour
+	cfg.MaxConnLifetime = 30 * time.Minute
+	// Remote Postgres (and NAT/firewalls in front of it) silently drops idle
+	// connections, which surfaces as "write ... broken pipe" when a pooled
+	// connection is reused after it has already been closed. Recycling idle
+	// connections quickly and health-checking them keeps the pool fresh.
+	cfg.MaxConnIdleTime = 3 * time.Minute
+	cfg.HealthCheckPeriod = 30 * time.Second
+	cfg.ConnConfig.ConnectTimeout = 10 * time.Second
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
