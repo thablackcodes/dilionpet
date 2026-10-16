@@ -4,7 +4,7 @@
   <ul class="cart-list">
     {{range .Cart.Items}}
     <li class="cart-row">
-      <img src="{{.Product.ImageURL}}" alt="" width="96" height="96">
+      {{if .Product.ImageURL}}<img src="{{.Product.ImageURL}}" alt="" width="96" height="96">{{end}}
       <div class="cart-row-info">
         <h3>{{.Product.Name}}</h3>
         <p class="price">{{money .Product.Price}}</p>
