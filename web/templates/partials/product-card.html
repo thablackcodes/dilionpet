@@ -4,8 +4,8 @@
          data-name="{{.Name}}"
          data-price="{{printf "%.0f" .Price}}"
          data-image="{{.ImageURL}}">
-  <a class="product-card-media" href="/products/{{.ID}}">
-    <img src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">
+  <a class="product-card-media{{if not .ImageURL}} is-empty{{end}}" href="/products/{{.ID}}">
+    {{if .ImageURL}}<img src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">{{end}}
   </a>
   <button type="button" class="wish-btn" aria-label="Save for later" tabindex="-1">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
