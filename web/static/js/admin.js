@@ -20,11 +20,12 @@
   document.querySelectorAll("[data-gallery]").forEach((gallery) => {
     const input = gallery.querySelector("[data-images-input]");
     const btn = gallery.querySelector("[data-images-btn]");
+    const grid = gallery.querySelector("[data-gallery-grid]") || gallery;
     if (!input) return;
 
-    const items = () => [...gallery.querySelectorAll("[data-gallery-item]")]
+    const items = () => [...grid.querySelectorAll("[data-gallery-item]")]
       .filter((el) => !el.hasAttribute("data-gallery-new"));
-    const totalItems = () => gallery.querySelectorAll("[data-gallery-item]").length;
+    const totalItems = () => grid.querySelectorAll("[data-gallery-item]").length;
 
     function refresh() {
       const count = totalItems();
@@ -35,7 +36,7 @@
       const dt = new DataTransfer();
       files.forEach((f) => dt.items.add(f));
       input.files = dt.files;
-      [...gallery.querySelectorAll("[data-gallery-item][data-gallery-new]")]
+      [...grid.querySelectorAll("[data-gallery-item][data-gallery-new]")]
         .forEach((el, i) => el.dataset.galleryIndex = String(i));
     }
 
@@ -61,7 +62,7 @@
         alert("You can add up to " + MAX_PHOTOS + " photos per product.");
         syncFiles(chosen);
       }
-      gallery.querySelectorAll("[data-gallery-item][data-gallery-new]").forEach((el) => el.remove());
+      grid.querySelectorAll("[data-gallery-item][data-gallery-new]").forEach((el) => el.remove());
       chosen.forEach((file, i) => {
         const item = document.createElement("div");
         item.className = "admin-gallery-item";
@@ -71,7 +72,7 @@
         item.innerHTML =
           '<img src="' + URL.createObjectURL(file) + '" alt="New photo">' +
           '<button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>';
-        gallery.appendChild(item);
+        grid.appendChild(item);
       });
       refresh();
     });
