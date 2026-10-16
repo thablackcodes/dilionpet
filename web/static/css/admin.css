@@ -284,6 +284,12 @@ a:hover { color: #555; }
   min-height: 2.75rem;
 }
 
+.admin-inline-loading {
+  margin: 0 0 0.6rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
 .admin-inline-form {
   display: grid;
   grid-template-columns: 1fr;
@@ -335,6 +341,12 @@ a:hover { color: #555; }
   .admin-card-list { display: grid; }
   .admin-table-wrap { display: none; }
   .admin-mobile-card { grid-template-columns: 4.75rem 1fr; }
+  .admin-upload-btn,
+  .admin-upload-btn span { width: 100%; }
+  .admin-upload-btn span { justify-content: center; }
+  .admin-gallery { grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr)); }
+  .admin-gallery-remove { width: 2rem; height: 2rem; font-size: 1.15rem; }
+  .admin-form-actions .admin-btn { flex: 1 1 auto; }
 }
 
 @media (max-width: 420px) {
@@ -689,6 +701,7 @@ button.linkish {
 }
 
 .admin-upload-btn {
+  position: relative;
   display: inline-flex !important;
   width: fit-content;
   cursor: pointer;
@@ -696,10 +709,12 @@ button.linkish {
 
 .admin-upload-btn input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
-  overflow: hidden;
+  cursor: pointer;
 }
 
 .admin-upload-btn span {
