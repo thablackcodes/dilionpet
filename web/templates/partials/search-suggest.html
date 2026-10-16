@@ -1,0 +1,11 @@
+{{- define "search-suggest.html" -}}
+{{- if .Products -}}
+<ul class="search-suggest-list">{{- range .Products -}}
+<li><a href="/products/{{.ID}}"><span class="search-suggest-thumb">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="">{{end}}</span><span class="search-suggest-name">{{.Name}}</span><span class="search-suggest-price">{{money .Price}}{{if .PerKg}}<span class="price-unit">/kg</span>{{end}}</span></a></li>
+{{- end -}}
+</ul>
+<a class="search-suggest-all" href="/shop?q={{urlquery .Filter.Search}}">See all results for “{{.Filter.Search}}” →</a>
+{{- else if .Filter.Search -}}
+<p class="search-suggest-empty">No products match “{{.Filter.Search}}”.</p>
+{{- end -}}
+{{- end -}}
