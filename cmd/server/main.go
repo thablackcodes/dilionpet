@@ -122,6 +122,7 @@ func main() {
 
 	r.Get("/", h.Home)
 	r.Get("/shop", h.Shop)
+	r.Get("/search/suggest", h.SearchSuggest)
 	r.Get("/products/{id}", h.ProductDetail)
 	r.Get("/media/products/{id}", h.ProductPhoto)
 	r.Post("/products/{id}/rate", h.RateProduct)
