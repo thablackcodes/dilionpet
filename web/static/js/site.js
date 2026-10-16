@@ -17,7 +17,13 @@
   const searchToggle = document.querySelector("[data-search-toggle]");
   const searchForm = document.getElementById("nav-search");
   const searchInput = document.getElementById("nav-q");
+  const searchResults = document.getElementById("nav-search-results");
   if (searchToggle && searchForm) {
+    const closeSearch = () => {
+      searchForm.setAttribute("hidden", "");
+      searchToggle.setAttribute("aria-expanded", "false");
+      if (searchResults) searchResults.innerHTML = "";
+    };
     searchToggle.addEventListener("click", () => {
       const willOpen = searchForm.hasAttribute("hidden");
       if (willOpen) {
@@ -25,15 +31,18 @@
         searchToggle.setAttribute("aria-expanded", "true");
         searchInput?.focus();
       } else {
-        searchForm.setAttribute("hidden", "");
-        searchToggle.setAttribute("aria-expanded", "false");
+        closeSearch();
       }
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !searchForm.hasAttribute("hidden")) {
-        searchForm.setAttribute("hidden", "");
-        searchToggle.setAttribute("aria-expanded", "false");
+        closeSearch();
       }
+    });
+    document.addEventListener("click", (e) => {
+      if (searchForm.hasAttribute("hidden")) return;
+      if (searchForm.contains(e.target) || searchToggle.contains(e.target)) return;
+      closeSearch();
     });
   }
 
