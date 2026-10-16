@@ -64,7 +64,7 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 		i++
 	}
 	if f.Search != "" {
-		where = append(where, fmt.Sprintf("(p.name ILIKE $%d OR COALESCE(p.description,'') ILIKE $%d)", i, i))
+		where = append(where, fmt.Sprintf("p.name ILIKE $%d", i))
 		args = append(args, "%"+f.Search+"%")
 		i++
 	}
@@ -344,9 +344,6 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
-	if len(in.Images) == 0 {
-		return nil, fmt.Errorf("add at least one product photo")
-	}
 	if len(in.Images) > MaxProductImages {
 		return nil, fmt.Errorf("you can add up to %d photos per product", MaxProductImages)
 	}
@@ -361,7 +358,7 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	_, err = tx.Exec(ctx, `
 		INSERT INTO products (id, name, description, price, quantity, category, per_kg, image_url, featured, product_status)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.PerKg, "/media/products/"+newImageID(), in.Featured, string(in.ProductStatus))
+	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.PerKg, "", in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -400,9 +397,6 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
-	if len(in.Images) == 0 {
-		return nil, fmt.Errorf("add at least one product photo")
-	}
 	if len(in.Images) > MaxProductImages {
 		return nil, fmt.Errorf("you can add up to %d photos per product", MaxProductImages)
 	}
@@ -432,9 +426,12 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 		}
 	}
 
-	firstURL := "/media/products/" + newImageID()
-	if len(in.Images[0].Data) == 0 && in.Images[0].ExistingID == "" && in.Images[0].URL != "" {
-		firstURL = in.Images[0].URL
+	firstURL := ""
+	if len(in.Images) > 0 {
+		firstURL = "/media/products/" + newImageID()
+		if len(in.Images[0].Data) == 0 && in.Images[0].ExistingID == "" && in.Images[0].URL != "" {
+			firstURL = in.Images[0].URL
+		}
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE products
@@ -463,6 +460,10 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	}
 	if firstID != "" {
 		if _, err := tx.Exec(ctx, `UPDATE products SET image_url = $2 WHERE id = $1`, id, "/media/products/"+firstID); err != nil {
+			return nil, err
+		}
+	} else {
+		if _, err := tx.Exec(ctx, `UPDATE products SET image_url = '', image_data = NULL, image_mime = NULL WHERE id = $1`, id); err != nil {
 			return nil, err
 		}
 	}
