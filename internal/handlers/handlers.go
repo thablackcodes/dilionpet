@@ -333,6 +333,28 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "shop.html", data)
 }
 
+func (h *Handlers) SearchSuggest(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	var products []models.Product
+	if q != "" {
+		list, _, err := h.Products.List(r.Context(), models.ProductFilter{
+			Search:  q,
+			Page:    1,
+			PerPage: 6,
+		})
+		if err != nil {
+			h.Logger.Error("search suggest", "err", err)
+			http.Error(w, "something went wrong", http.StatusInternalServerError)
+			return
+		}
+		products = list
+	}
+	h.render(w, r, "search-suggest.html", pageData{
+		Products: products,
+		Filter:   models.ProductFilter{Search: q},
+	})
+}
+
 func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	p, err := h.Products.GetByID(r.Context(), id)
