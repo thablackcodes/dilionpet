@@ -272,7 +272,7 @@ func (h *Handlers) AdminProducts(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	h.adminRender(w, r, "admin-products.html", adminData{
+	data := adminData{
 		Title:      "Products — Admin",
 		Active:     "products",
 		Products:   products,
@@ -281,7 +281,12 @@ func (h *Handlers) AdminProducts(w http.ResponseWriter, r *http.Request) {
 		TotalPages: pages,
 		Page:       f.Page,
 		Flash:      r.URL.Query().Get("flash"),
-	})
+	}
+	if h.isHTMX(r) {
+		h.adminRender(w, r, "admin-products-body.html", data)
+		return
+	}
+	h.adminRender(w, r, "admin-products.html", data)
 }
 
 func (h *Handlers) AdminProductNew(w http.ResponseWriter, r *http.Request) {
@@ -313,7 +318,7 @@ func (h *Handlers) AdminProductCreate(w http.ResponseWriter, r *http.Request) {
 			Title:   "New product — Admin",
 			Active:  "products",
 			Product: productFromInput(in),
-			Error:   err.Error(),
+			Error:   productSaveError(err),
 		})
 		return
 	}
@@ -358,7 +363,7 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 			Title:   "Edit product — Admin",
 			Active:  "products",
 			Product: h.productFormSnapshot(r.Context(), id, in),
-			Error:   err.Error(),
+			Error:   productSaveError(err),
 		})
 		return
 	}
@@ -471,6 +476,17 @@ func (h *Handlers) AdminOrderPayment(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/orders/"+url.PathEscape(o.Reference)+"?flash="+url.QueryEscape("Payment → "+string(o.PaymentStatus)), http.StatusSeeOther)
 }
 
+func productSaveError(err error) string {
+	msg := err.Error()
+	lower := strings.ToLower(msg)
+	for _, s := range []string{"broken pipe", "connection reset", "conn closed", "unexpected eof", "connection refused", "i/o timeout", "closed pool"} {
+		if strings.Contains(lower, s) {
+			return "The connection to the database dropped while saving. Please try again."
+		}
+	}
+	return msg
+}
+
 func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, string) {
 	if err := r.ParseMultipartForm(10 * maxUploadBytes); err != nil {
 		// fall back for non-multipart
@@ -506,9 +522,6 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 	if len(images) > services.MaxProductImages {
 		return services.ProductInput{}, fmt.Sprintf("you can add up to %d photos", services.MaxProductImages)
-	}
-	if len(images) == 0 {
-		return services.ProductInput{}, "add at least one product photo"
 	}
 
 	in := services.ProductInput{
