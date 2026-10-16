@@ -127,7 +127,7 @@
                 (i) => `
               <li class="cart-row" data-id="${i.id}">
                 <div class="cart-product">
-                  <img src="${i.image || ""}" alt="">
+                  ${i.image ? `<img src="${i.image}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
                     <h3>${escapeHtml(i.name)}</h3>
                     <p class="cart-unit">${money(i.price)} ${i.perkg ? "per kg" : "each"}</p>
