@@ -35,9 +35,17 @@
     </a>
   </div>
   <form id="nav-search" class="nav-search" action="/shop" method="get" hidden>
-    <label class="sr-only" for="nav-q">Search products</label>
-    <input id="nav-q" name="q" type="search" placeholder="Search food, toys, beds…" autocomplete="off">
-    <button type="submit" class="btn btn-primary">Search</button>
+    <div class="nav-search-row">
+      <label class="sr-only" for="nav-q">Search products</label>
+      <input id="nav-q" name="q" type="search" placeholder="Search food, toys, beds…" autocomplete="off"
+             hx-get="/search/suggest"
+             hx-trigger="input changed delay:200ms, search"
+             hx-sync="this:replace"
+             hx-target="#nav-search-results"
+             hx-swap="innerHTML">
+      <button type="submit" class="btn btn-primary">Search</button>
+      <div id="nav-search-results" class="nav-search-results" aria-live="polite"></div>
+    </div>
   </form>
 </header>
 {{end}}
