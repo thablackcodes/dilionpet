@@ -8,8 +8,15 @@
   </div>
   {{if .Flash}}<p class="admin-flash" role="status">{{.Flash}}</p>{{end}}
 
-  <form class="admin-filters" method="get" action="/admin/products">
-    <input type="search" name="q" value="{{.Filter.Search}}" placeholder="Search name…">
+  <form class="admin-filters" method="get" action="/admin/products"
+        hx-get="/admin/products"
+        hx-trigger="input changed delay:300ms from:find input[name='q'], search from:find input[name='q'], change from:find select, submit"
+        hx-target="#admin-products-body"
+        hx-swap="innerHTML"
+        hx-push-url="true"
+        hx-sync="this:replace"
+        hx-indicator="#admin-products-loading">
+    <input type="search" name="q" value="{{.Filter.Search}}" placeholder="Search name…" autocomplete="off">
     <select name="category">
       <option value="">All categories</option>
       {{range .Categories}}
@@ -19,61 +26,11 @@
     <button type="submit" class="admin-btn admin-btn-ghost">Filter</button>
   </form>
 
-  <div class="admin-card-list">
-    {{range .Products}}
-    <article class="admin-mobile-card {{if and (le .Quantity 5) (eq .ProductStatus "AVAILABLE")}}is-low{{end}}">
-      <div class="admin-mobile-card-media">
-        {{if .ImageURL}}<img src="{{.ImageURL}}" alt="">{{end}}
-      </div>
-      <div class="admin-mobile-card-body">
-        <h3>{{.Name}} {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}</h3>
-        <p class="muted">{{categoryLabel .Category}} · {{money .Price}}</p>
-        <p><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span> · Qty {{.Quantity}}</p>
-        <div class="admin-mobile-actions">
-          <a class="admin-btn" href="/admin/products/{{.ID}}/edit">Edit</a>
-          <form method="post" action="/admin/products/{{.ID}}/delete" onsubmit="return confirm('Delete {{.Name}}?');">
-            <button type="submit" class="admin-btn admin-btn-ghost admin-btn-danger">Delete</button>
-          </form>
-        </div>
-      </div>
-    </article>
-    {{else}}
-    <p class="muted">No products match.</p>
-    {{end}}
-  </div>
+  <div id="admin-products-loading" class="admin-inline-loading htmx-indicator" aria-hidden="true">Searching…</div>
 
-  <div class="admin-table-wrap">
-    <table class="admin-table">
-      <thead>
-        <tr><th></th><th>Name</th><th>Category</th><th>Price</th><th>Qty</th><th>Status</th><th></th></tr>
-      </thead>
-      <tbody>
-        {{range .Products}}
-        <tr class="{{if and (le .Quantity 5) (eq .ProductStatus "AVAILABLE")}}is-low{{end}}">
-          <td class="thumb">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="48" height="48">{{end}}</td>
-          <td>
-            <strong>{{.Name}}</strong>
-            {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}
-          </td>
-          <td>{{categoryLabel .Category}}</td>
-          <td>{{money .Price}}</td>
-          <td>{{.Quantity}}</td>
-          <td><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span></td>
-          <td class="actions">
-            <a href="/admin/products/{{.ID}}/edit">Edit</a>
-            <form method="post" action="/admin/products/{{.ID}}/delete" onsubmit="return confirm('Delete {{.Name}}?');">
-              <button type="submit" class="linkish">Delete</button>
-            </form>
-          </td>
-        </tr>
-        {{else}}
-        <tr><td colspan="7" class="muted">No products match.</td></tr>
-        {{end}}
-      </tbody>
-    </table>
+  <div id="admin-products-body">
+    {{template "admin-products-body.html" .}}
   </div>
-
-  {{template "admin-pagination-products" .}}
 </main>
 {{template "admin-shell-end" .}}
 {{end}}
