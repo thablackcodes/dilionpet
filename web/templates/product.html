@@ -30,8 +30,10 @@
           </button>
           {{end}}
         </div>
-        {{else}}
+        {{else if .ImageURL}}
         <img src="{{.ImageURL}}" alt="{{.Name}}" width="900" height="900">
+        {{else}}
+        <div class="product-photo-empty" aria-hidden="true">No photo yet</div>
         {{end}}
       </div>
       <div class="product-detail-copy">
