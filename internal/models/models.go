@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"time"
 )
 
@@ -75,12 +76,7 @@ func (c PetCategory) Label() string {
 }
 
 func (c PetCategory) Valid() bool {
-	for _, cat := range AllCategories() {
-		if c == cat {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(AllCategories(), c)
 }
 
 type ProductStatus string
@@ -154,6 +150,23 @@ type ProductImage struct {
 	ImageURL  string
 }
 
+// ProductPack is an optional multi-can bundle (for example 6 cans) with its
+// own price. Products without packs are sold at the base per-unit price.
+type ProductPack struct {
+	ID        string
+	ProductID string
+	Cans      int
+	Price     float64
+}
+
+// PerCan returns the effective price of one can inside the pack.
+func (p ProductPack) PerCan() float64 {
+	if p.Cans <= 0 {
+		return 0
+	}
+	return p.Price / float64(p.Cans)
+}
+
 type Product struct {
 	ID            string
 	Name          string
@@ -165,6 +178,7 @@ type Product struct {
 	PerKg         bool           // sold by weight; price is per kilogram
 	ImageURL      string         // primary / thumbnail image
 	Images        []ProductImage // full gallery, ordered
+	Packs         []ProductPack  // optional multi-can bundles
 	Featured      bool
 	CreatedAt     time.Time
 	RatingAvg     float64 // 0 when no ratings yet
@@ -232,6 +246,7 @@ type OrderItem struct {
 	OrderID      string
 	ProductID    string
 	Quantity     int
+	PackCans     int // cans per unit (0 = single unit / not a pack)
 	PricePerItem float64
 	TotalPrice   float64
 	Product      *Product

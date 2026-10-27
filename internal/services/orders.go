@@ -44,6 +44,7 @@ type CheckoutInput struct {
 type CheckoutItem struct {
 	ProductID string `json:"id"`
 	Quantity  int    `json:"qty"`
+	Cans      int    `json:"cans"` // 0 = single unit; >0 = cans per pack
 }
 
 func (s *OrderService) Checkout(ctx context.Context, sessionID string, in CheckoutInput) (*models.Order, error) {
@@ -52,9 +53,12 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	}
 
 	type line struct {
-		product models.Product
-		qty     int
-		total   float64
+		product   models.Product
+		qty       int
+		cans      int // stock units consumed per ordered unit (1 or pack size)
+		packCans  int // 0 for a single unit, N for an N-can pack
+		unitPrice float64
+		total     float64
 	}
 	lines := make([]line, 0, len(in.Items))
 	var serverTotal float64
@@ -77,12 +81,29 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		if err != nil {
 			return nil, err
 		}
-		if p.ProductStatus != models.StatusAvailable || p.Quantity < item.Quantity {
+
+		unitPrice := p.Price
+		cansPerUnit := 1
+		if item.Cans > 0 {
+			err := s.pool.QueryRow(ctx,
+				`SELECT price FROM product_packs WHERE product_id = $1 AND cans = $2`,
+				item.ProductID, item.Cans).Scan(&unitPrice)
+			if err == pgx.ErrNoRows {
+				return nil, ErrProductMissing
+			}
+			if err != nil {
+				return nil, err
+			}
+			cansPerUnit = item.Cans
+		}
+
+		unitsNeeded := item.Quantity * cansPerUnit
+		if p.ProductStatus != models.StatusAvailable || p.Quantity < unitsNeeded {
 			return nil, ErrOutOfStock
 		}
-		lineTotal := float64(item.Quantity) * p.Price
+		lineTotal := float64(item.Quantity) * unitPrice
 		serverTotal += lineTotal
-		lines = append(lines, line{product: *p, qty: item.Quantity, total: lineTotal})
+		lines = append(lines, line{product: *p, qty: item.Quantity, cans: cansPerUnit, packCans: item.Cans, unitPrice: unitPrice, total: lineTotal})
 	}
 
 	if math.Abs(serverTotal-in.ClientTotal) > 1 {
@@ -113,16 +134,16 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	orderItems := make([]models.OrderItem, 0, len(lines))
 	for _, ln := range lines {
 		_, err = tx.Exec(ctx, `
-			INSERT INTO order_items (order_id, product_id, quantity, price_per_item, total_price)
-			VALUES ($1,$2,$3,$4,$5)
-		`, orderID, ln.product.ID, ln.qty, ln.product.Price, ln.total)
+			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, price_per_item, total_price)
+			VALUES ($1,$2,$3,$4,$5,$6)
+		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.unitPrice, ln.total)
 		if err != nil {
 			return nil, err
 		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE products SET quantity = quantity - $2
 			WHERE id = $1 AND quantity >= $2 AND product_status = 'AVAILABLE'
-		`, ln.product.ID, ln.qty)
+		`, ln.product.ID, ln.qty*ln.cans)
 		if err != nil {
 			return nil, err
 		}
@@ -134,7 +155,8 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			OrderID:      orderID,
 			ProductID:    ln.product.ID,
 			Quantity:     ln.qty,
-			PricePerItem: ln.product.Price,
+			PackCans:     ln.packCans,
+			PricePerItem: ln.unitPrice,
 			TotalPrice:   ln.total,
 			Product:      &p,
 		})
@@ -291,7 +313,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.price_per_item, oi.total_price,
+		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.price_per_item, oi.total_price,
 		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
@@ -306,7 +328,7 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var item models.OrderItem
 		var name, img string
 		var perKg bool
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PricePerItem, &item.TotalPrice, &name, &perKg, &img); err != nil {
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.PricePerItem, &item.TotalPrice, &name, &perKg, &img); err != nil {
 			return nil, err
 		}
 		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}

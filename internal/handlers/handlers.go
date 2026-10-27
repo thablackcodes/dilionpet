@@ -212,6 +212,14 @@ func LoadTemplates(dir string) (*template.Template, error) {
 			}
 			return ""
 		},
+		"packPrice": func(packs []models.ProductPack, cans int) string {
+			for _, p := range packs {
+				if p.Cans == cans {
+					return fmt.Sprintf("%.0f", p.Price)
+				}
+			}
+			return ""
+		},
 		"dict": func(values ...any) (map[string]any, error) {
 			if len(values)%2 != 0 {
 				return nil, fmt.Errorf("dict requires even args")
@@ -367,6 +375,12 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("product images", "err", err)
 	} else {
 		p.Images = images
+	}
+	packs, err := h.Products.Packs(r.Context(), id)
+	if err != nil {
+		h.Logger.Error("product packs", "err", err)
+	} else {
+		p.Packs = packs
 	}
 	my, err := h.Products.GetMyRating(r.Context(), id, middleware.GuestID(r))
 	if err != nil {

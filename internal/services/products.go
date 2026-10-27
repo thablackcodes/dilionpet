@@ -328,6 +328,11 @@ type ProductImageInput struct {
 	URL        string
 }
 
+type ProductPackInput struct {
+	Cans  int
+	Price float64
+}
+
 type ProductInput struct {
 	Name          string
 	Description   string
@@ -336,6 +341,7 @@ type ProductInput struct {
 	Category      models.PetCategory
 	PerKg         bool
 	Images        []ProductImageInput
+	Packs         []ProductPackInput
 	Featured      bool
 	ProductStatus models.ProductStatus
 }
@@ -385,6 +391,10 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 		if _, err := tx.Exec(ctx, `UPDATE products SET image_url = $2, image_data = $3, image_mime = $4 WHERE id = $1`, id, "/media/products/"+firstID, firstData, firstMIME); err != nil {
 			return nil, err
 		}
+	}
+
+	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
+		return nil, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -468,6 +478,10 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 		}
 	}
 
+	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
+		return nil, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -533,6 +547,46 @@ func (s *ProductService) imageIDs(ctx context.Context, q queryExecer, productID 
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+func (s *ProductService) replacePacks(ctx context.Context, q execer, productID string, packs []ProductPackInput) error {
+	if _, err := q.Exec(ctx, `DELETE FROM product_packs WHERE product_id = $1`, productID); err != nil {
+		return err
+	}
+	for i, p := range packs {
+		if p.Cans <= 0 {
+			continue
+		}
+		if _, err := q.Exec(ctx, `
+			INSERT INTO product_packs (id, product_id, cans, price, position)
+			VALUES ($1,$2,$3,$4,$5)
+		`, uuid.NewString(), productID, p.Cans, p.Price, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *ProductService) Packs(ctx context.Context, productID string) ([]models.ProductPack, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, product_id, cans, price
+		FROM product_packs
+		WHERE product_id = $1
+		ORDER BY position, cans
+	`, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.ProductPack
+	for rows.Next() {
+		var p models.ProductPack
+		if err := rows.Scan(&p.ID, &p.ProductID, &p.Cans, &p.Price); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 func (s *ProductService) Images(ctx context.Context, productID string) ([]models.ProductImage, error) {
@@ -667,6 +721,19 @@ func validateProductInput(in ProductInput) error {
 	}
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
+	}
+	seenCans := make(map[int]bool, len(in.Packs))
+	for _, p := range in.Packs {
+		if p.Cans <= 0 {
+			return fmt.Errorf("pack size must be at least 1 can")
+		}
+		if p.Price < 0 {
+			return fmt.Errorf("pack price must be ≥ 0")
+		}
+		if seenCans[p.Cans] {
+			return fmt.Errorf("duplicate pack size")
+		}
+		seenCans[p.Cans] = true
 	}
 	switch in.ProductStatus {
 	case models.StatusAvailable, models.StatusSold, models.StatusOutOfStock:

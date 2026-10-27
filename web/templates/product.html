@@ -43,21 +43,44 @@
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
         {{if inStock .ProductStatus .Quantity}}
-        <p class="stock">{{.Quantity}} in stock</p>
-        <div class="add-form">
-          <label>
-            Quantity
-            <input type="number" data-qty min="1" max="{{.Quantity}}" value="1">
-          </label>
-          <button type="button"
-                  class="btn btn-primary btn-add"
-                  data-add-cart
-                  data-id="{{.ID}}"
-                  data-name="{{.Name}}"
-                  data-price="{{printf "%.0f" .Price}}"
-                  data-image="{{.ImageURL}}"{{if .PerKg}} data-perkg="1"{{end}}>
-            Add to cart
-          </button>
+        <p class="stock">{{if .Packs}}{{.Quantity}} cans in stock{{else}}{{.Quantity}} in stock{{end}}</p>
+        <div class="add-block" data-pack-picker data-stock="{{.Quantity}}">
+          {{if .Packs}}
+          <fieldset class="pack-picker">
+            <legend>Choose a size</legend>
+            <label class="pack-option">
+              <input type="radio" name="pack-{{.ID}}" value="0" data-pack-cans="0" data-pack-price="{{printf "%.0f" .Price}}" checked>
+              <span class="pack-option-name">Single can</span>
+              <span class="pack-option-price">{{money .Price}}</span>
+              <span class="pack-option-percan">{{money .Price}} / can</span>
+            </label>
+            {{range .Packs}}
+            {{if le .Cans $.Product.Quantity}}
+            <label class="pack-option">
+              <input type="radio" name="pack-{{$.Product.ID}}" value="{{.Cans}}" data-pack-cans="{{.Cans}}" data-pack-price="{{printf "%.0f" .Price}}">
+              <span class="pack-option-name">{{.Cans}} cans</span>
+              <span class="pack-option-price">{{money .Price}}</span>
+              <span class="pack-option-percan">{{money .PerCan}} / can</span>
+            </label>
+            {{end}}
+            {{end}}
+          </fieldset>
+          {{end}}
+          <div class="add-form">
+            <label>
+              Quantity{{if .Packs}} (packs){{end}}
+              <input type="number" data-qty min="1" max="{{.Quantity}}" value="1">
+            </label>
+            <button type="button"
+                    class="btn btn-primary btn-add"
+                    data-add-cart
+                    data-id="{{.ID}}"
+                    data-name="{{.Name}}"
+                    data-price="{{printf "%.0f" .Price}}"
+                    data-image="{{.ImageURL}}"{{if .PerKg}} data-perkg="1"{{end}}>
+              Add to cart
+            </button>
+          </div>
         </div>
         {{else}}
         <p class="stock is-oos">Out of stock</p>

@@ -509,6 +509,31 @@ a:hover { color: #555; }
   gap: 0.75rem;
 }
 
+.admin-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+}
+
+.admin-packs {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1rem 1.1rem;
+  margin: 0.5rem 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.admin-packs legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.admin-line-pack { color: var(--muted); font-size: 0.85em; }
+
+@media (max-width: 800px) {
+  .admin-grid-3 { grid-template-columns: 1fr; }
+}
+
 .admin-check {
   display: flex !important;
   flex-direction: row !important;

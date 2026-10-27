@@ -31,10 +31,21 @@
         localStorage.removeItem(KEY);
         return empty();
       }
+      data.items.forEach((i) => {
+        i.cans = Number(i.cans) || 0;
+        if (!i.key) i.key = i.cans > 0 ? `${i.id}:${i.cans}` : i.id;
+      });
       return data;
     } catch {
       return empty();
     }
+  };
+
+  const itemKey = (id, cans) => (cans > 0 ? `${id}:${cans}` : id);
+
+  const unitLabel = (i) => {
+    if (i.cans > 0) return `per ${i.cans}-can pack · ${money(i.price / i.cans)} / can`;
+    return i.perkg ? "per kg" : "each";
   };
 
   const save = (cart) => {
@@ -50,29 +61,31 @@
   const subtotal = (cart = load()) =>
     cart.items.reduce((n, i) => n + (i.price || 0) * (i.qty || 0), 0);
 
-  const add = ({ id, name, price, image, perkg, qty = 1 }) => {
+  const add = ({ id, name, price, image, perkg, cans, qty = 1 }) => {
     if (!id) return load();
     const cart = load();
-    const existing = cart.items.find((i) => i.id === id);
+    const c = Math.max(0, parseInt(cans, 10) || 0);
+    const key = itemKey(id, c);
+    const existing = cart.items.find((i) => i.key === key);
     const q = Math.max(1, parseInt(qty, 10) || 1);
     if (existing) existing.qty += q;
-    else cart.items.push({ id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", qty: q });
+    else cart.items.push({ key, id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", cans: c, qty: q });
     return save(cart);
   };
 
-  const setQty = (id, qty) => {
+  const setQty = (key, qty) => {
     const cart = load();
     const q = parseInt(qty, 10);
     if (!q || q <= 0) {
-      cart.items = cart.items.filter((i) => i.id !== id);
+      cart.items = cart.items.filter((i) => i.key !== key);
     } else {
-      const item = cart.items.find((i) => i.id === id);
+      const item = cart.items.find((i) => i.key === key);
       if (item) item.qty = q;
     }
     return save(cart);
   };
 
-  const remove = (id) => setQty(id, 0);
+  const remove = (key) => setQty(key, 0);
 
   const clear = () => {
     localStorage.removeItem(KEY);
@@ -125,19 +138,19 @@
             ${cart.items
               .map(
                 (i) => `
-              <li class="cart-row" data-id="${i.id}">
+              <li class="cart-row" data-key="${i.key}">
                 <div class="cart-product">
                   ${i.image ? `<img src="${i.image}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
-                    <h3>${escapeHtml(i.name)}</h3>
-                    <p class="cart-unit">${money(i.price)} ${i.perkg ? "per kg" : "each"}</p>
-                    <button type="button" class="cart-remove" data-cart-remove="${i.id}">Remove</button>
+                    <h3>${escapeHtml(i.name)}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}</h3>
+                    <p class="cart-unit">${money(i.price)} ${unitLabel(i)}</p>
+                    <button type="button" class="cart-remove" data-cart-remove="${i.key}">Remove</button>
                   </div>
                 </div>
                 <div class="cart-qty" role="group" aria-label="Quantity">
-                  <button type="button" class="qty-btn" data-cart-dec="${i.id}" aria-label="Decrease">−</button>
-                  <input type="number" min="1" value="${i.qty}" data-cart-qty="${i.id}" aria-label="Quantity">
-                  <button type="button" class="qty-btn" data-cart-inc="${i.id}" aria-label="Increase">+</button>
+                  <button type="button" class="qty-btn" data-cart-dec="${i.key}" aria-label="Decrease">−</button>
+                  <input type="number" min="1" value="${i.qty}" data-cart-qty="${i.key}" aria-label="Quantity">
+                  <button type="button" class="qty-btn" data-cart-inc="${i.key}" aria-label="Increase">+</button>
                 </div>
                 <p class="cart-line">${money(i.price * i.qty)}</p>
               </li>`
@@ -178,9 +191,12 @@
         <p class="cart-aside-label">Order summary</p>
         <ul class="checkout-lines">
           ${cart.items
-            .map(
-              (i) => `<li><span>${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}</span><span>${money(i.price * i.qty)}</span></li>`
-            )
+            .map((i) => {
+              const label = i.cans > 0
+                ? `${i.qty} × ${escapeHtml(i.name)} (${i.cans}-can pack)`
+                : `${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}`;
+              return `<li><span>${label}</span><span>${money(i.price * i.qty)}</span></li>`;
+            })
             .join("")}
         </ul>
         <div class="cart-aside-row cart-aside-total">
@@ -205,7 +221,7 @@
         form.appendChild(totalInput);
       }
       itemsInput.value = JSON.stringify(
-        cart.items.map((i) => ({ id: i.id, qty: i.qty }))
+        cart.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0 }))
       );
       totalInput.value = String(subtotal(cart));
 
@@ -213,7 +229,7 @@
         form.dataset.cartBound = "1";
         form.addEventListener("submit", () => {
           const c = load();
-          itemsInput.value = JSON.stringify(c.items.map((i) => ({ id: i.id, qty: i.qty })));
+          itemsInput.value = JSON.stringify(c.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0 })));
           totalInput.value = String(subtotal(c));
         });
       }
@@ -235,14 +251,25 @@
         e.preventDefault();
         if (btn.disabled || btn.classList.contains("is-oos")) return;
         const el = btn.closest("[data-product]") || btn;
+        const block = btn.closest("[data-pack-picker]");
+        let cans = 0;
+        let price = btn.dataset.price || el.dataset.price;
+        if (block) {
+          const sel = block.querySelector("input[type=radio]:checked");
+          if (sel) {
+            cans = parseInt(sel.dataset.packCans, 10) || 0;
+            price = sel.dataset.packPrice || price;
+          }
+        }
         const qtyEl = el.querySelector("[data-qty]") || document.querySelector("[data-qty]");
         const qty = qtyEl ? qtyEl.value : btn.dataset.qty || 1;
         add({
           id: btn.dataset.id || el.dataset.id,
           name: btn.dataset.name || el.dataset.name,
-          price: btn.dataset.price || el.dataset.price,
+          price,
           image: btn.dataset.image || el.dataset.image,
           perkg: btn.dataset.perkg !== undefined ? btn.dataset.perkg : el.dataset.perkg,
+          cans,
           qty,
         });
         showToast("Added to cart", "ok");
@@ -251,21 +278,40 @@
     });
   };
 
+  const bindPackPickers = () => {
+    document.querySelectorAll("[data-pack-picker]").forEach((block) => {
+      if (block.dataset.packBound) return;
+      block.dataset.packBound = "1";
+      const qty = block.querySelector("[data-qty]");
+      const stock = parseInt(block.dataset.stock, 10) || 0;
+      const sync = () => {
+        if (!qty) return;
+        const sel = block.querySelector("input[type=radio]:checked");
+        const cans = sel ? parseInt(sel.dataset.packCans, 10) || 0 : 0;
+        const max = Math.max(1, Math.floor(stock / (cans || 1)));
+        qty.max = String(max);
+        if (parseInt(qty.value, 10) > max) qty.value = String(max);
+      };
+      block.querySelectorAll("input[type=radio]").forEach((r) => r.addEventListener("change", sync));
+      sync();
+    });
+  };
+
   document.addEventListener("click", (e) => {
     const inc = e.target.closest("[data-cart-inc]");
     if (inc) {
-      const id = inc.getAttribute("data-cart-inc");
-      const item = load().items.find((i) => i.id === id);
-      setQty(id, (item ? item.qty : 0) + 1);
+      const key = inc.getAttribute("data-cart-inc");
+      const item = load().items.find((i) => i.key === key);
+      setQty(key, (item ? item.qty : 0) + 1);
       renderCartPage();
       renderBadge();
       return;
     }
     const dec = e.target.closest("[data-cart-dec]");
     if (dec) {
-      const id = dec.getAttribute("data-cart-dec");
-      const item = load().items.find((i) => i.id === id);
-      setQty(id, (item ? item.qty : 1) - 1);
+      const key = dec.getAttribute("data-cart-dec");
+      const item = load().items.find((i) => i.key === key);
+      setQty(key, (item ? item.qty : 1) - 1);
       renderCartPage();
       renderBadge();
       return;
@@ -308,6 +354,7 @@
     }
     renderBadge();
     bindAddButtons();
+    bindPackPickers();
     renderCartPage();
     renderCheckout();
   });
@@ -315,6 +362,7 @@
   // Re-bind after HTMX shop swaps
   document.body.addEventListener("htmx:afterSwap", () => {
     bindAddButtons();
+    bindPackPickers();
   });
 
   window.DilionCart = { load, add, setQty, remove, clear, count, subtotal, money };

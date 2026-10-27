@@ -338,6 +338,12 @@ func (h *Handlers) AdminProductEdit(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p.Images = images
 	}
+	packs, err := h.Products.Packs(r.Context(), id)
+	if err != nil {
+		h.Logger.Error("admin product packs", "err", err)
+	} else {
+		p.Packs = packs
+	}
 	h.adminRender(w, r, "admin-product-form.html", adminData{
 		Title:   "Edit product — Admin",
 		Active:  "products",
@@ -524,6 +530,22 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		return services.ProductInput{}, fmt.Sprintf("you can add up to %d photos", services.MaxProductImages)
 	}
 
+	var packs []services.ProductPackInput
+	for _, cans := range []int{3, 6, 12} {
+		raw := strings.TrimSpace(r.FormValue(fmt.Sprintf("pack_price_%d", cans)))
+		if raw == "" {
+			continue
+		}
+		price, perr := strconv.ParseFloat(raw, 64)
+		if perr != nil {
+			return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be a number", cans)
+		}
+		if price < 0 {
+			return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be ≥ 0", cans)
+		}
+		packs = append(packs, services.ProductPackInput{Cans: cans, Price: price})
+	}
+
 	in := services.ProductInput{
 		Name:          strings.TrimSpace(r.FormValue("name")),
 		Description:   strings.TrimSpace(r.FormValue("description")),
@@ -532,6 +554,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Category:      models.PetCategory(r.FormValue("category")),
 		PerKg:         r.FormValue("per_kg") == "1" || r.FormValue("per_kg") == "on",
 		Images:        images,
+		Packs:         packs,
 		Featured:      r.FormValue("featured") == "1" || r.FormValue("featured") == "on",
 		ProductStatus: models.ProductStatus(r.FormValue("status")),
 	}
@@ -542,7 +565,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 }
 
 func productFromInput(in services.ProductInput) *models.Product {
-	return &models.Product{
+	p := &models.Product{
 		Name:          in.Name,
 		Description:   in.Description,
 		Price:         in.Price,
@@ -552,8 +575,11 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Featured:      in.Featured,
 		ProductStatus: in.ProductStatus,
 	}
+	for _, pk := range in.Packs {
+		p.Packs = append(p.Packs, models.ProductPack{Cans: pk.Cans, Price: pk.Price})
+	}
+	return p
 }
-
 
 func (h *Handlers) productFormSnapshot(ctx context.Context, id string, in services.ProductInput) *models.Product {
 	p := productFromInput(in)

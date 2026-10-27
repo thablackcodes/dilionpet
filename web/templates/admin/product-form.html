@@ -49,6 +49,25 @@
     </label>
     <p class="muted admin-upload-hint">Turn this on for food and treats sold by weight. The price above is then the price per kg.</p>
 
+    <fieldset class="admin-packs">
+      <legend>Multi-can packs <span class="muted">(canned food)</span></legend>
+      <p class="muted admin-upload-hint">Total price for each pack size. Leave a box blank if you don’t sell that pack. The per-can price is shown on the product page automatically.</p>
+      <div class="admin-grid-3">
+        <label>
+          3 cans (₦)
+          <input name="pack_price_3" type="number" min="0" step="1" placeholder="—" value="{{packPrice .Packs 3}}">
+        </label>
+        <label>
+          6 cans (₦)
+          <input name="pack_price_6" type="number" min="0" step="1" placeholder="—" value="{{packPrice .Packs 6}}">
+        </label>
+        <label>
+          12 cans (₦)
+          <input name="pack_price_12" type="number" min="0" step="1" placeholder="—" value="{{packPrice .Packs 12}}">
+        </label>
+      </div>
+    </fieldset>
+
     <div class="admin-upload" data-gallery>
       <p class="admin-upload-label">Product photos <span class="muted">(up to 5)</span></p>
       <p class="muted admin-upload-hint">Add one or more photos. The first photo is the main one shown in the shop; tap the ✕ on any photo to remove it.</p>
