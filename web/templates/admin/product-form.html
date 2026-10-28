@@ -17,18 +17,20 @@
     <p class="muted">This text shows on the shop cards and the product page.</p>
     <div class="admin-grid-2">
       <label>
-        Price (₦)
-        <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}">
+        <span data-price-label>Price (₦)</span>
+        <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input>
       </label>
       <label>
-        Quantity
-        <input name="quantity" type="number" min="0" step="1" required value="{{.Quantity}}">
+        <span data-quantity-label>Quantity</span>
+        <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input>
       </label>
     </div>
+    <p class="muted admin-upload-hint" data-price-hint>The price customers pay for one unit.</p>
+    <p class="muted admin-upload-hint" data-stock-hint>Enter how many units you have in stock.</p>
     <div class="admin-grid-2">
       <label>
         Category
-        <select name="category" required>
+        <select name="category" required data-category-select>
           {{range $.Categories}}
           <option value="{{.}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
           {{end}}
@@ -38,35 +40,85 @@
         Status
         <select name="status" required>
           <option value="AVAILABLE" {{if eq .ProductStatus "AVAILABLE"}}selected{{end}}>In stock</option>
-          <option value="OUT_OF_STOCK" {{if ne .ProductStatus "AVAILABLE"}}selected{{end}}>Out of stock</option>
+          <option value="OUT_OF_STOCK" {{if eq .ProductStatus "OUT_OF_STOCK"}}selected{{end}}>Out of stock</option>
+          <option value="SOLD" {{if eq .ProductStatus "SOLD"}}selected{{end}}>Sold</option>
         </select>
       </label>
     </div>
 
-    <label class="admin-check">
-      <input type="checkbox" name="per_kg" value="1" {{if .PerKg}}checked{{end}}>
-      Sold per kilogram (kg)
-    </label>
-    <p class="muted admin-upload-hint">Turn this on for food and treats sold by weight. The price above is then the price per kg.</p>
+    <div class="admin-variants" data-variants>
+      <fieldset class="admin-variant-card" data-variant-section="weight"{{if eq (printf "%s" .Category) "CANNED_FOOD"}} hidden{{end}}>
+        <legend>Weight-based pack sizes</legend>
+        <p class="muted admin-upload-hint">Add the pack sizes customers can choose. Stock is one shared pool measured in kg; each order subtracts its selected size.</p>
+        <div class="admin-variant-rows" data-variant-rows="weight">
+          {{range .Weights}}
+          <div class="admin-variant-row">
+            <label>
+              Weight (kg)
+              <input name="weight_kg" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1" value="{{printf "%g" .Kg}}">
+            </label>
+            <label>
+              Price (₦)
+              <input name="weight_price" type="number" min="0" step="1" placeholder="0" value="{{printf "%.0f" .Price}}">
+            </label>
+            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove weight option">×</button>
+          </div>
+          {{end}}
+        </div>
+        <button type="button" class="admin-variant-add" data-variant-add="weight">+ Add weight</button>
+        <p class="admin-variant-empty" data-variant-empty="weight">No weight options — this product sells at the base price above.</p>
+      </fieldset>
 
-    <fieldset class="admin-packs">
-      <legend>Multi-can packs <span class="muted">(canned food)</span></legend>
-      <p class="muted admin-upload-hint">Total price for each pack size. Leave a box blank if you don’t sell that pack. The per-can price is shown on the product page automatically.</p>
-      <div class="admin-grid-3">
-        <label>
-          3 cans (₦)
-          <input name="pack_price_3" type="number" min="0" step="1" placeholder="—" value="{{packPrice .Packs 3}}">
-        </label>
-        <label>
-          6 cans (₦)
-          <input name="pack_price_6" type="number" min="0" step="1" placeholder="—" value="{{packPrice .Packs 6}}">
-        </label>
-        <label>
-          12 cans (₦)
-          <input name="pack_price_12" type="number" min="0" step="1" placeholder="—" value="{{packPrice .Packs 12}}">
-        </label>
-      </div>
-    </fieldset>
+      <fieldset class="admin-variant-card" data-variant-section="cans"{{if ne (printf "%s" .Category) "CANNED_FOOD"}} hidden{{end}}>
+        <legend>Can packs <span class="muted">(canned food only)</span></legend>
+        <p class="muted admin-upload-hint">Add each can pack you sell — for example 3 cans, 6 cans or 12 cans — with the total price for that pack.</p>
+        <div class="admin-variant-rows" data-variant-rows="cans">
+          {{range .Packs}}
+          <div class="admin-variant-row">
+            <label>
+              Cans per pack
+              <input name="pack_cans" type="number" min="1" step="1" inputmode="numeric" placeholder="6" value="{{.Cans}}">
+            </label>
+            <label>
+              Pack price (₦)
+              <input name="pack_price" type="number" min="0" step="1" placeholder="0" value="{{printf "%.0f" .Price}}">
+            </label>
+            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove can pack">×</button>
+          </div>
+          {{end}}
+        </div>
+        <button type="button" class="admin-variant-add" data-variant-add="cans">+ Add can pack</button>
+        <p class="admin-variant-empty" data-variant-empty="cans">No can packs — the single-can price above is used.</p>
+      </fieldset>
+
+      <template data-variant-template="weight">
+        <div class="admin-variant-row">
+          <label>
+            Weight (kg)
+            <input name="weight_kg" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1">
+          </label>
+          <label>
+            Price (₦)
+            <input name="weight_price" type="number" min="0" step="1" placeholder="0">
+          </label>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove weight option">×</button>
+        </div>
+      </template>
+
+      <template data-variant-template="cans">
+        <div class="admin-variant-row">
+          <label>
+            Cans per pack
+            <input name="pack_cans" type="number" min="1" step="1" inputmode="numeric" placeholder="6">
+          </label>
+          <label>
+            Pack price (₦)
+            <input name="pack_price" type="number" min="0" step="1" placeholder="0">
+          </label>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove can pack">×</button>
+        </div>
+      </template>
+    </div>
 
     <div class="admin-upload" data-gallery>
       <p class="admin-upload-label">Product photos <span class="muted">(up to 5)</span></p>

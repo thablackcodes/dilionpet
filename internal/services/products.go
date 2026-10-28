@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pipthablack/dilionpet/internal/models"
+	"github.com/pipthablack/dilionpet/internal/pagination"
 )
 
 var ErrInvalidRating = errors.New("rating must be 1–5")
@@ -28,7 +30,12 @@ END`
 
 const productSelect = `
 	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
-	       p.category, p.per_kg, ` + publicImageSQL + `, p.featured, p.created_at,
+	       p.weight_stock_kg,
+	       p.category, p.per_kg, ` + publicImageSQL + `,
+	       EXISTS (SELECT 1 FROM product_packs pp WHERE pp.product_id = p.id),
+	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
+	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
+	       p.featured, p.created_at,
 	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
 	FROM products p
 	LEFT JOIN (
@@ -47,12 +54,8 @@ func NewProductService(pool *pgxpool.Pool) *ProductService {
 }
 
 func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]models.Product, int, error) {
-	if f.Page < 1 {
-		f.Page = 1
-	}
-	if f.PerPage < 1 {
-		f.PerPage = 15
-	}
+	page := pagination.Normalize(f.Page, f.PerPage, 15, 0)
+	f.Page, f.PerPage = page.Number, page.Limit
 
 	where := []string{"1=1"}
 	args := []any{}
@@ -87,8 +90,7 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 		return nil, 0, err
 	}
 
-	offset := (f.Page - 1) * f.PerPage
-	args = append(args, f.PerPage, offset)
+	args = append(args, f.PerPage, page.Offset())
 	listQ := fmt.Sprintf(`%s
 		WHERE %s
 		ORDER BY p.featured DESC, p.name ASC
@@ -293,8 +295,10 @@ func scanProduct(row scannable) (*models.Product, error) {
 	var p models.Product
 	var status, category string
 	err := row.Scan(
-		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity,
-		&category, &p.PerKg, &p.ImageURL, &p.Featured, &p.CreatedAt,
+		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
+		&category, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
+		&p.MinWeightKg,
+		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
 	)
 	if err != nil {
@@ -302,6 +306,10 @@ func scanProduct(row scannable) (*models.Product, error) {
 	}
 	p.ProductStatus = models.ProductStatus(status)
 	p.Category = models.PetCategory(category)
+	p.InStock = p.ProductStatus == models.StatusAvailable && p.Quantity > 0
+	if p.HasWeights {
+		p.InStock = p.ProductStatus == models.StatusAvailable && p.WeightStockKg >= p.MinWeightKg
+	}
 	return &p, nil
 }
 
@@ -333,20 +341,28 @@ type ProductPackInput struct {
 	Price float64
 }
 
+type ProductWeightInput struct {
+	Kg    float64
+	Price float64
+}
+
 type ProductInput struct {
 	Name          string
 	Description   string
 	Price         float64
 	Quantity      int
+	WeightStockKg float64
 	Category      models.PetCategory
 	PerKg         bool
 	Images        []ProductImageInput
 	Packs         []ProductPackInput
+	Weights       []ProductWeightInput
 	Featured      bool
 	ProductStatus models.ProductStatus
 }
 
 func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.Product, error) {
+	normalizeProductInput(&in)
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
@@ -362,9 +378,9 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO products (id, name, description, price, quantity, category, per_kg, image_url, featured, product_status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.PerKg, "", in.Featured, string(in.ProductStatus))
+		INSERT INTO products (id, name, description, price, quantity, weight_stock_kg, category, per_kg, image_url, featured, product_status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.PerKg, "", in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -396,6 +412,9 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
 		return nil, err
 	}
+	if err := s.replaceWeights(ctx, tx, id, in.Weights); err != nil {
+		return nil, err
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
@@ -404,6 +423,7 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 }
 
 func (s *ProductService) Update(ctx context.Context, id string, in ProductInput) (*models.Product, error) {
+	normalizeProductInput(&in)
 	if err := validateProductInput(in); err != nil {
 		return nil, err
 	}
@@ -445,10 +465,10 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE products
-		SET name = $2, description = $3, price = $4, quantity = $5, category = $6,
-		    per_kg = $7, image_url = $8, featured = $9, product_status = $10
+		SET name = $2, description = $3, price = $4, quantity = $5, weight_stock_kg = $6, category = $7,
+		    per_kg = $8, image_url = $9, featured = $10, product_status = $11
 		WHERE id = $1
-	`, id, in.Name, in.Description, in.Price, in.Quantity, string(in.Category), in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
+	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -479,6 +499,9 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	}
 
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
+		return nil, err
+	}
+	if err := s.replaceWeights(ctx, tx, id, in.Weights); err != nil {
 		return nil, err
 	}
 
@@ -589,6 +612,46 @@ func (s *ProductService) Packs(ctx context.Context, productID string) ([]models.
 	return out, rows.Err()
 }
 
+func (s *ProductService) replaceWeights(ctx context.Context, q execer, productID string, weights []ProductWeightInput) error {
+	if _, err := q.Exec(ctx, `DELETE FROM product_weights WHERE product_id = $1`, productID); err != nil {
+		return err
+	}
+	for i, w := range weights {
+		if w.Kg <= 0 {
+			continue
+		}
+		if _, err := q.Exec(ctx, `
+			INSERT INTO product_weights (id, product_id, kg, price, position)
+			VALUES ($1,$2,$3,$4,$5)
+		`, uuid.NewString(), productID, w.Kg, w.Price, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *ProductService) Weights(ctx context.Context, productID string) ([]models.ProductWeight, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, product_id, kg, price
+		FROM product_weights
+		WHERE product_id = $1
+		ORDER BY position, kg
+	`, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.ProductWeight
+	for rows.Next() {
+		var w models.ProductWeight
+		if err := rows.Scan(&w.ID, &w.ProductID, &w.Kg, &w.Price); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
+}
+
 func (s *ProductService) Images(ctx context.Context, productID string) ([]models.ProductImage, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, product_id, position,
@@ -662,10 +725,12 @@ func (s *ProductService) Count(ctx context.Context) (int, error) {
 }
 
 type StockRow struct {
-	ID       string
-	Name     string
-	Quantity int
-	ImageURL string
+	ID            string
+	Name          string
+	Quantity      int
+	WeightStockKg float64
+	HasWeights    bool
+	ImageURL      string
 }
 
 func (s *ProductService) LowStockList(ctx context.Context, threshold, limit int) ([]StockRow, error) {
@@ -676,10 +741,14 @@ func (s *ProductService) LowStockList(ctx context.Context, threshold, limit int)
 		limit = 6
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.id, p.name, p.quantity, `+publicImageSQL+`
+		SELECT p.id, p.name, p.quantity, p.weight_stock_kg,
+		       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id), `+publicImageSQL+`
 		FROM products p
-		WHERE p.quantity <= $1 AND p.product_status = 'AVAILABLE'
-		ORDER BY p.quantity ASC, p.name ASC
+		WHERE p.product_status = 'AVAILABLE'
+		  AND ((EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id) AND p.weight_stock_kg <= $1)
+		       OR (NOT EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id) AND p.quantity <= $1))
+		ORDER BY CASE WHEN EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id)
+		              THEN p.weight_stock_kg ELSE p.quantity END ASC, p.name ASC
 		LIMIT $2
 	`, threshold, limit)
 	if err != nil {
@@ -689,7 +758,7 @@ func (s *ProductService) LowStockList(ctx context.Context, threshold, limit int)
 	var out []StockRow
 	for rows.Next() {
 		var row StockRow
-		if err := rows.Scan(&row.ID, &row.Name, &row.Quantity, &row.ImageURL); err != nil {
+		if err := rows.Scan(&row.ID, &row.Name, &row.Quantity, &row.WeightStockKg, &row.HasWeights, &row.ImageURL); err != nil {
 			return nil, err
 		}
 		out = append(out, row)
@@ -703,21 +772,49 @@ func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int,
 	}
 	var n int
 	err := s.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM products
-		WHERE quantity <= $1 AND product_status = 'AVAILABLE'
+		SELECT COUNT(*) FROM products p
+		WHERE product_status = 'AVAILABLE'
+		  AND ((EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id) AND weight_stock_kg <= $1)
+		       OR (NOT EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id) AND quantity <= $1))
 	`, threshold).Scan(&n)
 	return n, err
+}
+
+func normalizeProductInput(in *ProductInput) {
+	if len(in.Weights) == 0 {
+		in.WeightStockKg = 0
+		return
+	}
+	if in.WeightStockKg < 0 {
+		return
+	}
+	in.Quantity = int(math.Ceil(in.WeightStockKg))
+	// The base price ranks and filters the product in the shop. When weight
+	// options exist, use the cheapest option so "from ₦…" is accurate.
+	in.Price = in.Weights[0].Price
+	for _, w := range in.Weights[1:] {
+		if w.Price < in.Price {
+			in.Price = w.Price
+		}
+	}
+	in.PerKg = true
 }
 
 func validateProductInput(in ProductInput) error {
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("name is required")
 	}
+	if math.IsNaN(in.Price) || math.IsInf(in.Price, 0) || in.Price > 99999999.99 {
+		return fmt.Errorf("price must be a valid number no greater than 99,999,999.99")
+	}
 	if in.Price < 0 {
 		return fmt.Errorf("price must be ≥ 0")
 	}
 	if in.Quantity < 0 {
 		return fmt.Errorf("quantity must be ≥ 0")
+	}
+	if math.IsNaN(in.WeightStockKg) || math.IsInf(in.WeightStockKg, 0) || in.WeightStockKg < 0 || in.WeightStockKg > 9999999.999 || math.Abs(in.WeightStockKg*1000-math.Round(in.WeightStockKg*1000)) > 0.000001 {
+		return fmt.Errorf("weight stock must be non-negative with at most three decimal places")
 	}
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
@@ -727,13 +824,26 @@ func validateProductInput(in ProductInput) error {
 		if p.Cans <= 0 {
 			return fmt.Errorf("pack size must be at least 1 can")
 		}
-		if p.Price < 0 {
+		if math.IsNaN(p.Price) || math.IsInf(p.Price, 0) || p.Price < 0 {
 			return fmt.Errorf("pack price must be ≥ 0")
 		}
 		if seenCans[p.Cans] {
 			return fmt.Errorf("duplicate pack size")
 		}
 		seenCans[p.Cans] = true
+	}
+	seenKg := make(map[float64]bool, len(in.Weights))
+	for _, w := range in.Weights {
+		if math.IsNaN(w.Kg) || math.IsInf(w.Kg, 0) || w.Kg <= 0 || w.Kg > 999999.99 || math.Abs(w.Kg*100-math.Round(w.Kg*100)) > 0.000001 {
+			return fmt.Errorf("weight must be positive and use at most two decimal places")
+		}
+		if math.IsNaN(w.Price) || math.IsInf(w.Price, 0) || w.Price < 0 || w.Price > 9999999999.99 {
+			return fmt.Errorf("weight price must be ≥ 0")
+		}
+		if seenKg[w.Kg] {
+			return fmt.Errorf("duplicate weight option")
+		}
+		seenKg[w.Kg] = true
 	}
 	switch in.ProductStatus {
 	case models.StatusAvailable, models.StatusSold, models.StatusOutOfStock:

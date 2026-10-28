@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/pipthablack/dilionpet/internal/config"
 	"github.com/pipthablack/dilionpet/internal/middleware"
 	"github.com/pipthablack/dilionpet/internal/models"
+	"github.com/pipthablack/dilionpet/internal/pagination"
 	"github.com/pipthablack/dilionpet/internal/services"
 )
 
@@ -143,6 +145,11 @@ func (h *Handlers) AdminLogin(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if err := h.Sessions.RenewToken(r.Context()); err != nil {
+		h.Logger.Error("renew admin session", "err", err)
+		http.Error(w, "could not start admin session", http.StatusInternalServerError)
+		return
+	}
 	middleware.SetAdmin(h.Sessions, r, true)
 	http.Redirect(w, r, "/admin", http.StatusSeeOther)
 }
@@ -259,12 +266,9 @@ func (h *Handlers) AdminProducts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}
-	pages := (total + f.PerPage - 1) / f.PerPage
-	if pages < 1 {
-		pages = 1
-	}
-	if f.Page > pages {
-		f.Page = pages
+	page := pagination.Page{Number: f.Page, Limit: f.PerPage}.Clamp(total)
+	if page.Number != f.Page {
+		f.Page = page.Number
 		products, total, err = h.Products.List(r.Context(), f)
 		if err != nil {
 			h.Logger.Error("admin products", "err", err)
@@ -278,7 +282,7 @@ func (h *Handlers) AdminProducts(w http.ResponseWriter, r *http.Request) {
 		Products:   products,
 		Filter:     f,
 		Total:      total,
-		TotalPages: pages,
+		TotalPages: page.TotalPages(total),
 		Page:       f.Page,
 		Flash:      r.URL.Query().Get("flash"),
 	}
@@ -344,6 +348,18 @@ func (h *Handlers) AdminProductEdit(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p.Packs = packs
 	}
+	weights, err := h.Products.Weights(r.Context(), id)
+	if err != nil {
+		h.Logger.Error("admin product weights", "err", err)
+	} else {
+		p.Weights = weights
+	}
+	// Legacy per-kg products used a toggle plus a price-per-kg. Show that as a
+	// 1 kg option so the admin can add bigger sizes without losing the price.
+	if p.PerKg && len(p.Weights) == 0 {
+		p.Weights = []models.ProductWeight{{Kg: 1, Price: p.Price}}
+		p.WeightStockKg = float64(p.Quantity)
+	}
 	h.adminRender(w, r, "admin-product-form.html", adminData{
 		Title:   "Edit product — Admin",
 		Active:  "products",
@@ -396,15 +412,13 @@ func (h *Handlers) AdminProductDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) AdminOrders(w http.ResponseWriter, r *http.Request) {
+	page := pagination.Parse(r.URL.Query(), "", 12, 12)
 	f := services.AdminOrderFilter{
 		Status:  r.URL.Query().Get("status"),
 		Payment: r.URL.Query().Get("payment"),
 		Search:  strings.TrimSpace(r.URL.Query().Get("q")),
-		Page:    1,
-		PerPage: 12,
-	}
-	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 0 {
-		f.Page = p
+		Page:    page.Number,
+		PerPage: page.Limit,
 	}
 	orders, total, err := h.Orders.AdminList(r.Context(), f)
 	if err != nil {
@@ -412,12 +426,9 @@ func (h *Handlers) AdminOrders(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}
-	pages := (total + f.PerPage - 1) / f.PerPage
-	if pages < 1 {
-		pages = 1
-	}
-	if f.Page > pages {
-		f.Page = pages
+	page = pagination.Page{Number: f.Page, Limit: f.PerPage}.Clamp(total)
+	if page.Number != f.Page {
+		f.Page = page.Number
 		orders, total, err = h.Orders.AdminList(r.Context(), f)
 		if err != nil {
 			h.Logger.Error("admin orders", "err", err)
@@ -431,7 +442,7 @@ func (h *Handlers) AdminOrders(w http.ResponseWriter, r *http.Request) {
 		Orders:      orders,
 		OrderFilter: f,
 		Total:       total,
-		TotalPages:  pages,
+		TotalPages:  page.TotalPages(total),
 		Page:        f.Page,
 		Flash:       r.URL.Query().Get("flash"),
 	})
@@ -504,9 +515,9 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	if err != nil {
 		return services.ProductInput{}, "price must be a number"
 	}
-	qty, err := strconv.Atoi(strings.TrimSpace(r.FormValue("quantity")))
+	qtyValue, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("quantity")), 64)
 	if err != nil {
-		return services.ProductInput{}, "quantity must be a whole number"
+		return services.ProductInput{}, "quantity must be a number"
 	}
 
 	// Kept existing photos come in as hidden fields; new ones as files.
@@ -531,19 +542,74 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 
 	var packs []services.ProductPackInput
-	for _, cans := range []int{3, 6, 12} {
-		raw := strings.TrimSpace(r.FormValue(fmt.Sprintf("pack_price_%d", cans)))
-		if raw == "" {
-			continue
+	category := models.PetCategory(r.FormValue("category"))
+	if category == models.CategoryCannedFood {
+		canSizes := r.Form["pack_cans"]
+		canPrices := r.Form["pack_price"]
+		for i, rawCans := range canSizes {
+			rawCans = strings.TrimSpace(rawCans)
+			rawPrice := ""
+			if i < len(canPrices) {
+				rawPrice = strings.TrimSpace(canPrices[i])
+			}
+			if rawCans == "" && rawPrice == "" {
+				continue
+			}
+			cans, cerr := strconv.Atoi(rawCans)
+			if cerr != nil || cans <= 0 {
+				return services.ProductInput{}, "each can pack needs a whole number of cans (1 or more)"
+			}
+			price, perr := strconv.ParseFloat(rawPrice, 64)
+			if perr != nil {
+				return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be a number", cans)
+			}
+			if price < 0 {
+				return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be ≥ 0", cans)
+			}
+			packs = append(packs, services.ProductPackInput{Cans: cans, Price: price})
 		}
-		price, perr := strconv.ParseFloat(raw, 64)
-		if perr != nil {
-			return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be a number", cans)
+	}
+
+	var weights []services.ProductWeightInput
+	if category != models.CategoryCannedFood {
+		kgs := r.Form["weight_kg"]
+		kgPrices := r.Form["weight_price"]
+		for i, rawKg := range kgs {
+			rawKg = strings.TrimSpace(rawKg)
+			rawPrice := ""
+			if i < len(kgPrices) {
+				rawPrice = strings.TrimSpace(kgPrices[i])
+			}
+			if rawKg == "" && rawPrice == "" {
+				continue
+			}
+			kg, kerr := strconv.ParseFloat(rawKg, 64)
+			if kerr != nil || kg <= 0 {
+				return services.ProductInput{}, "each weight option needs a size in kg (greater than 0)"
+			}
+			price, perr := strconv.ParseFloat(rawPrice, 64)
+			if perr != nil {
+				return services.ProductInput{}, fmt.Sprintf("price for the %g kg option must be a number", kg)
+			}
+			if price < 0 {
+				return services.ProductInput{}, fmt.Sprintf("price for the %g kg option must be ≥ 0", kg)
+			}
+			weights = append(weights, services.ProductWeightInput{Kg: kg, Price: price})
 		}
-		if price < 0 {
-			return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be ≥ 0", cans)
+	}
+	qty := 0
+	weightStockKg := 0.0
+	if len(weights) > 0 {
+		if math.IsNaN(qtyValue) || math.IsInf(qtyValue, 0) || qtyValue < 0 {
+			return services.ProductInput{}, "weight stock must be a valid number ≥ 0 kg"
 		}
-		packs = append(packs, services.ProductPackInput{Cans: cans, Price: price})
+		weightStockKg = qtyValue
+		qty = int(math.Ceil(qtyValue))
+	} else {
+		if math.Trunc(qtyValue) != qtyValue || qtyValue > float64(math.MaxInt) || qtyValue < 0 {
+			return services.ProductInput{}, "quantity must be a whole number ≥ 0"
+		}
+		qty = int(qtyValue)
 	}
 
 	in := services.ProductInput{
@@ -551,10 +617,12 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Description:   strings.TrimSpace(r.FormValue("description")),
 		Price:         price,
 		Quantity:      qty,
-		Category:      models.PetCategory(r.FormValue("category")),
+		WeightStockKg: weightStockKg,
+		Category:      category,
 		PerKg:         r.FormValue("per_kg") == "1" || r.FormValue("per_kg") == "on",
 		Images:        images,
 		Packs:         packs,
+		Weights:       weights,
 		Featured:      r.FormValue("featured") == "1" || r.FormValue("featured") == "on",
 		ProductStatus: models.ProductStatus(r.FormValue("status")),
 	}
@@ -570,6 +638,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Description:   in.Description,
 		Price:         in.Price,
 		Quantity:      in.Quantity,
+		WeightStockKg: in.WeightStockKg,
 		Category:      in.Category,
 		PerKg:         in.PerKg,
 		Featured:      in.Featured,
@@ -577,6 +646,9 @@ func productFromInput(in services.ProductInput) *models.Product {
 	}
 	for _, pk := range in.Packs {
 		p.Packs = append(p.Packs, models.ProductPack{Cans: pk.Cans, Price: pk.Price})
+	}
+	for _, w := range in.Weights {
+		p.Weights = append(p.Weights, models.ProductWeight{Kg: w.Kg, Price: w.Price})
 	}
 	return p
 }

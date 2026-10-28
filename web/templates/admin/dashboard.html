@@ -123,7 +123,7 @@
         {{range .Stats.LowItems}}
         <li>
           <a href="/admin/products/{{.ID}}/edit">{{.Name}}</a>
-          <span>{{.Quantity}} left</span>
+          <span>{{if .HasWeights}}{{printf "%g kg" .WeightStockKg}}{{else}}{{.Quantity}}{{end}} left</span>
         </li>
         {{end}}
       </ul>

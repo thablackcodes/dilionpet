@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/pipthablack/dilionpet/internal/models"
+	"github.com/pipthablack/dilionpet/internal/pagination"
 )
 
 var (
@@ -22,6 +23,7 @@ var (
 	ErrOutOfStock     = errors.New("not enough stock")
 	ErrProductMissing = errors.New("product not found")
 	ErrPriceMismatch  = errors.New("price mismatch")
+	ErrInvalidVariant = errors.New("cart contains an invalid product option")
 )
 
 type OrderService struct {
@@ -42,23 +44,28 @@ type CheckoutInput struct {
 }
 
 type CheckoutItem struct {
-	ProductID string `json:"id"`
-	Quantity  int    `json:"qty"`
-	Cans      int    `json:"cans"` // 0 = single unit; >0 = cans per pack
+	ProductID string  `json:"id"`
+	Quantity  int     `json:"qty"`
+	Cans      int     `json:"cans"`   // 0 = single unit; >0 = cans per pack
+	Weight    float64 `json:"weight"` // 0 = single unit; >0 = kg per option
 }
 
 func (s *OrderService) Checkout(ctx context.Context, sessionID string, in CheckoutInput) (*models.Order, error) {
 	if len(in.Items) == 0 {
 		return nil, ErrEmptyCart
 	}
+	if math.IsNaN(in.ClientTotal) || math.IsInf(in.ClientTotal, 0) || in.ClientTotal < 0 {
+		return nil, ErrPriceMismatch
+	}
 
 	type line struct {
-		product   models.Product
-		qty       int
-		cans      int // stock units consumed per ordered unit (1 or pack size)
-		packCans  int // 0 for a single unit, N for an N-can pack
-		unitPrice float64
-		total     float64
+		product    models.Product
+		qty        int
+		stockUnits float64 // stock consumed per ordered unit (1, pack size or kg)
+		packCans   int     // 0 for a single unit, N for an N-can pack
+		weightKg   float64 // 0 for a single unit, N for an N-kg option
+		unitPrice  float64
+		total      float64
 	}
 	lines := make([]line, 0, len(in.Items))
 	var serverTotal float64
@@ -67,9 +74,16 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		if item.ProductID == "" || item.Quantity < 1 {
 			return nil, ErrProductMissing
 		}
+		if item.Cans < 0 || item.Weight < 0 || (item.Cans > 0 && item.Weight > 0) {
+			return nil, ErrInvalidVariant
+		}
 		row := s.pool.QueryRow(ctx, `
 			SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
+		       p.weight_stock_kg,
 			       p.category, p.per_kg, `+publicImageSQL+`,
+		       FALSE,
+		       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
+		       COALESCE((SELECT MIN(pw.kg) FROM product_weights pw WHERE pw.product_id = p.id), 0),
 			       p.featured, p.created_at,
 			       0::float8, 0::int
 			FROM products p WHERE p.id = $1
@@ -81,29 +95,53 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		if err != nil {
 			return nil, err
 		}
+		if p.HasWeights && item.Weight <= 0 {
+			return nil, ErrInvalidVariant
+		}
 
 		unitPrice := p.Price
-		cansPerUnit := 1
+		stockUnits := 1.0
 		if item.Cans > 0 {
 			err := s.pool.QueryRow(ctx,
 				`SELECT price FROM product_packs WHERE product_id = $1 AND cans = $2`,
 				item.ProductID, item.Cans).Scan(&unitPrice)
 			if err == pgx.ErrNoRows {
-				return nil, ErrProductMissing
+				return nil, ErrInvalidVariant
 			}
 			if err != nil {
 				return nil, err
 			}
-			cansPerUnit = item.Cans
+			stockUnits = float64(item.Cans)
+		} else if item.Weight > 0 {
+			err := s.pool.QueryRow(ctx,
+				`SELECT price FROM product_weights WHERE product_id = $1 AND kg = $2`,
+				item.ProductID, item.Weight).Scan(&unitPrice)
+			if err == pgx.ErrNoRows {
+				return nil, ErrInvalidVariant
+			}
+			if err != nil {
+				return nil, err
+			}
+			stockUnits = item.Weight
 		}
 
-		unitsNeeded := item.Quantity * cansPerUnit
-		if p.ProductStatus != models.StatusAvailable || p.Quantity < unitsNeeded {
+		if p.ProductStatus != models.StatusAvailable {
 			return nil, ErrOutOfStock
+		}
+		if item.Weight > 0 {
+			stockUsedKg := weightStockNeeded(item.Quantity, item.Weight)
+			if p.WeightStockKg+0.000001 < stockUsedKg {
+				return nil, ErrOutOfStock
+			}
+		} else {
+			stockUsed := item.Quantity * int(stockUnits)
+			if p.Quantity < stockUsed {
+				return nil, ErrOutOfStock
+			}
 		}
 		lineTotal := float64(item.Quantity) * unitPrice
 		serverTotal += lineTotal
-		lines = append(lines, line{product: *p, qty: item.Quantity, cans: cansPerUnit, packCans: item.Cans, unitPrice: unitPrice, total: lineTotal})
+		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: item.Weight, unitPrice: unitPrice, total: lineTotal})
 	}
 
 	if math.Abs(serverTotal-in.ClientTotal) > 1 {
@@ -134,20 +172,35 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	orderItems := make([]models.OrderItem, 0, len(lines))
 	for _, ln := range lines {
 		_, err = tx.Exec(ctx, `
-			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, price_per_item, total_price)
-			VALUES ($1,$2,$3,$4,$5,$6)
-		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.unitPrice, ln.total)
+			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, price_per_item, total_price)
+			VALUES ($1,$2,$3,$4,$5,$6,$7)
+		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.unitPrice, ln.total)
 		if err != nil {
 			return nil, err
 		}
-		tag, err := tx.Exec(ctx, `
-			UPDATE products SET quantity = quantity - $2
-			WHERE id = $1 AND quantity >= $2 AND product_status = 'AVAILABLE'
-		`, ln.product.ID, ln.qty*ln.cans)
+		var affected int64
+		if ln.weightKg > 0 {
+			stockUsedKg := weightStockNeeded(ln.qty, ln.weightKg)
+			tag, updateErr := tx.Exec(ctx, `
+				UPDATE products SET weight_stock_kg = weight_stock_kg - $2,
+				    quantity = CEIL(GREATEST(0, weight_stock_kg - $2))::int
+				WHERE id = $1 AND weight_stock_kg >= $2 AND product_status = 'AVAILABLE'
+			`, ln.product.ID, stockUsedKg)
+			err = updateErr
+			affected = tag.RowsAffected()
+		} else {
+			stockUsed := ln.qty * int(ln.stockUnits)
+			tag, updateErr := tx.Exec(ctx, `
+				UPDATE products SET quantity = quantity - $2
+				WHERE id = $1 AND quantity >= $2 AND product_status = 'AVAILABLE'
+			`, ln.product.ID, stockUsed)
+			err = updateErr
+			affected = tag.RowsAffected()
+		}
 		if err != nil {
 			return nil, err
 		}
-		if tag.RowsAffected() == 0 {
+		if affected == 0 {
 			return nil, ErrOutOfStock
 		}
 		p := ln.product
@@ -156,6 +209,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			ProductID:    ln.product.ID,
 			Quantity:     ln.qty,
 			PackCans:     ln.packCans,
+			WeightKg:     ln.weightKg,
 			PricePerItem: ln.unitPrice,
 			TotalPrice:   ln.total,
 			Product:      &p,
@@ -180,6 +234,10 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		PlacedAt:        now,
 		Items:           orderItems,
 	}, nil
+}
+
+func weightStockNeeded(quantity int, kgPerUnit float64) float64 {
+	return math.Round(float64(quantity)*kgPerUnit*1000) / 1000
 }
 
 const orderSelect = `
@@ -313,7 +371,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.price_per_item, oi.total_price,
+		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.price_per_item, oi.total_price,
 		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
@@ -328,7 +386,7 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var item models.OrderItem
 		var name, img string
 		var perKg bool
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.PricePerItem, &item.TotalPrice, &name, &perKg, &img); err != nil {
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.PricePerItem, &item.TotalPrice, &name, &perKg, &img); err != nil {
 			return nil, err
 		}
 		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}
@@ -346,12 +404,8 @@ type AdminOrderFilter struct {
 }
 
 func (s *OrderService) AdminList(ctx context.Context, f AdminOrderFilter) ([]models.Order, int, error) {
-	if f.Page < 1 {
-		f.Page = 1
-	}
-	if f.PerPage < 1 {
-		f.PerPage = 25
-	}
+	page := pagination.Normalize(f.Page, f.PerPage, 25, 0)
+	f.Page, f.PerPage = page.Number, page.Limit
 	where := []string{"1=1"}
 	args := []any{}
 	i := 1
@@ -379,8 +433,7 @@ func (s *OrderService) AdminList(ctx context.Context, f AdminOrderFilter) ([]mod
 		return nil, 0, err
 	}
 
-	offset := (f.Page - 1) * f.PerPage
-	args = append(args, f.PerPage, offset)
+	args = append(args, f.PerPage, page.Offset())
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`%s
 		WHERE %s
 		ORDER BY placed_at DESC

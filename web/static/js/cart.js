@@ -33,7 +33,8 @@
       }
       data.items.forEach((i) => {
         i.cans = Number(i.cans) || 0;
-        if (!i.key) i.key = i.cans > 0 ? `${i.id}:${i.cans}` : i.id;
+        i.weight = Number(i.weight) || 0;
+        if (!i.key) i.key = itemKey(i.id, i.cans, i.weight);
       });
       return data;
     } catch {
@@ -41,10 +42,15 @@
     }
   };
 
-  const itemKey = (id, cans) => (cans > 0 ? `${id}:${cans}` : id);
+  const itemKey = (id, cans, weight) => {
+    if (cans > 0) return `${id}:${cans}`;
+    if (weight > 0) return `${id}:w${weight}`;
+    return id;
+  };
 
   const unitLabel = (i) => {
     if (i.cans > 0) return `per ${i.cans}-can pack · ${money(i.price / i.cans)} / can`;
+    if (i.weight > 0) return `per ${i.weight} kg pack`;
     return i.perkg ? "per kg" : "each";
   };
 
@@ -61,15 +67,16 @@
   const subtotal = (cart = load()) =>
     cart.items.reduce((n, i) => n + (i.price || 0) * (i.qty || 0), 0);
 
-  const add = ({ id, name, price, image, perkg, cans, qty = 1 }) => {
+  const add = ({ id, name, price, image, perkg, cans, weight, qty = 1 }) => {
     if (!id) return load();
     const cart = load();
     const c = Math.max(0, parseInt(cans, 10) || 0);
-    const key = itemKey(id, c);
+    const w = Math.max(0, parseFloat(weight) || 0);
+    const key = itemKey(id, c, w);
     const existing = cart.items.find((i) => i.key === key);
     const q = Math.max(1, parseInt(qty, 10) || 1);
     if (existing) existing.qty += q;
-    else cart.items.push({ key, id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", cans: c, qty: q });
+    else cart.items.push({ key, id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", cans: c, weight: w, qty: q });
     return save(cart);
   };
 
@@ -120,7 +127,7 @@
       root.innerHTML = `
         <div class="cart-empty">
           <p class="cart-empty-title">Your cart is empty</p>
-          <p class="cart-empty-copy">Browse the shop and add something for your dog.</p>
+          <p class="cart-empty-copy">Browse the shop and add something for your pet.</p>
           <a class="btn btn-primary" href="/shop">Continue shopping</a>
         </div>`;
       return;
@@ -142,7 +149,7 @@
                 <div class="cart-product">
                   ${i.image ? `<img src="${i.image}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
-                    <h3>${escapeHtml(i.name)}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}</h3>
+                    <h3>${escapeHtml(i.name)}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${i.weight} kg pack</span>` : ""}</h3>
                     <p class="cart-unit">${money(i.price)} ${unitLabel(i)}</p>
                     <button type="button" class="cart-remove" data-cart-remove="${i.key}">Remove</button>
                   </div>
@@ -194,7 +201,9 @@
             .map((i) => {
               const label = i.cans > 0
                 ? `${i.qty} × ${escapeHtml(i.name)} (${i.cans}-can pack)`
-                : `${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}`;
+                : i.weight > 0
+                ? `${i.qty} × ${escapeHtml(i.name)} (${i.weight} kg pack)`
+                  : `${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}`;
               return `<li><span>${label}</span><span>${money(i.price * i.qty)}</span></li>`;
             })
             .join("")}
@@ -221,7 +230,7 @@
         form.appendChild(totalInput);
       }
       itemsInput.value = JSON.stringify(
-        cart.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0 }))
+        cart.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0, weight: i.weight || 0 }))
       );
       totalInput.value = String(subtotal(cart));
 
@@ -229,7 +238,7 @@
         form.dataset.cartBound = "1";
         form.addEventListener("submit", () => {
           const c = load();
-          itemsInput.value = JSON.stringify(c.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0 })));
+          itemsInput.value = JSON.stringify(c.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0, weight: i.weight || 0 })));
           totalInput.value = String(subtotal(c));
         });
       }
@@ -253,11 +262,13 @@
         const el = btn.closest("[data-product]") || btn;
         const block = btn.closest("[data-pack-picker]");
         let cans = 0;
+        let weight = 0;
         let price = btn.dataset.price || el.dataset.price;
         if (block) {
           const sel = block.querySelector("input[type=radio]:checked");
           if (sel) {
             cans = parseInt(sel.dataset.packCans, 10) || 0;
+            weight = parseFloat(sel.dataset.weightKg) || 0;
             price = sel.dataset.packPrice || price;
           }
         }
@@ -270,6 +281,7 @@
           image: btn.dataset.image || el.dataset.image,
           perkg: btn.dataset.perkg !== undefined ? btn.dataset.perkg : el.dataset.perkg,
           cans,
+          weight,
           qty,
         });
         showToast("Added to cart", "ok");
@@ -283,14 +295,20 @@
       if (block.dataset.packBound) return;
       block.dataset.packBound = "1";
       const qty = block.querySelector("[data-qty]");
-      const stock = parseInt(block.dataset.stock, 10) || 0;
+      const stock = parseFloat(block.dataset.stock) || 0;
+      const addButton = block.querySelector("[data-add-cart]");
       const sync = () => {
         if (!qty) return;
         const sel = block.querySelector("input[type=radio]:checked");
         const cans = sel ? parseInt(sel.dataset.packCans, 10) || 0 : 0;
-        const max = Math.max(1, Math.floor(stock / (cans || 1)));
-        qty.max = String(max);
-        if (parseInt(qty.value, 10) > max) qty.value = String(max);
+        const weight = sel ? parseFloat(sel.dataset.weightKg) || 0 : 0;
+        const perUnit = cans || weight || 1;
+        const max = Math.floor((stock + 1e-9) / perUnit);
+        qty.max = String(Math.max(1, max));
+        qty.disabled = max < 1;
+        if (addButton) addButton.disabled = max < 1;
+        if (max < 1) qty.value = "1";
+        else if (parseInt(qty.value, 10) > max) qty.value = String(max);
       };
       block.querySelectorAll("input[type=radio]").forEach((r) => r.addEventListener("change", sync));
       sync();

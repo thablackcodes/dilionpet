@@ -7,16 +7,11 @@
   <a class="product-card-media{{if not .ImageURL}} is-empty{{end}}" href="/products/{{.ID}}">
     {{if .ImageURL}}<img src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">{{end}}
   </a>
-  <button type="button" class="wish-btn" aria-label="Save for later" tabindex="-1">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-      <path d="M12 21s-7-4.4-7-10a4.2 4.2 0 0 1 7-3 4.2 4.2 0 0 1 7 3c0 5.6-7 10-7 10z"/>
-    </svg>
-  </button>
   <div class="product-card-body">
     <p class="eyebrow">{{categoryLabel .Category}}</p>
     <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
     {{if .Description}}<p class="card-desc">{{.Description}}</p>{{end}}
-    <p class="price">{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}</p>
+    <p class="price">{{if .HasWeights}}from {{money .Price}}{{else}}{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}{{end}}</p>
     {{if gt .RatingCount 0}}
     <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
       <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
@@ -25,8 +20,11 @@
     {{else}}
     <p class="card-rating card-rating-empty"><span class="rating-count">No ratings yet</span></p>
     {{end}}
-    {{if inStock .ProductStatus .Quantity}}
+    {{if .InStock}}
     <p class="card-stock">In stock</p>
+    {{if .HasWeights}}
+    <a class="btn btn-ghost btn-add" href="/products/{{.ID}}">Choose size</a>
+    {{else}}
     <button type="button"
             class="btn btn-ghost btn-add"
             data-add-cart
@@ -36,6 +34,7 @@
             data-image="{{.ImageURL}}"{{if .PerKg}} data-perkg="1"{{end}}>
       Add to cart
     </button>
+    {{end}}
     {{else}}
     <p class="card-stock is-oos">Out of stock</p>
     <button type="button" class="btn btn-ghost btn-add is-oos" disabled>Out of stock</button>

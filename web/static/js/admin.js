@@ -80,6 +80,116 @@
     refresh();
   });
 
+  const variants = document.querySelector("[data-variants]");
+  if (variants) {
+    const category = document.querySelector("[data-category-select]");
+    const CANNED = "CANNED_FOOD";
+    const weightSection = variants.querySelector('[data-variant-section="weight"]');
+    const cansSection = variants.querySelector('[data-variant-section="cans"]');
+    const priceInput = document.querySelector("[data-price-input]");
+    const priceLabel = document.querySelector("[data-price-label]");
+    const priceHint = document.querySelector("[data-price-hint]");
+    const quantityLabel = document.querySelector("[data-quantity-label]");
+    const stockHint = document.querySelector("[data-stock-hint]");
+    const stockInput = document.querySelector("[data-stock-input]");
+
+    function showSection(section, show) {
+      if (!section) return;
+      section.hidden = !show;
+      section.querySelectorAll("input, button").forEach((el) => {
+        el.disabled = !show;
+      });
+    }
+
+    function weightPrices() {
+      const prices = [];
+      variants.querySelectorAll('[data-variant-rows="weight"] .admin-variant-row').forEach((row) => {
+        const kg = parseFloat(row.querySelector('[name="weight_kg"]')?.value);
+        const price = parseFloat(row.querySelector('[name="weight_price"]')?.value);
+        if (kg > 0 && !Number.isNaN(price) && price >= 0) prices.push(price);
+      });
+      return prices;
+    }
+
+    function syncFields() {
+      const canned = !!category && category.value === CANNED;
+      const prices = weightPrices();
+      const hasWeights = !canned && prices.length > 0;
+
+      if (priceInput) {
+        priceInput.readOnly = hasWeights;
+        priceInput.classList.toggle("is-readonly", hasWeights);
+        if (hasWeights) priceInput.value = String(Math.min(...prices));
+      }
+      if (priceLabel) priceLabel.textContent = hasWeights ? "Starting price (₦)" : "Price (₦)";
+      if (priceHint) {
+        priceHint.textContent = hasWeights
+          ? "Set automatically from your cheapest weight option below."
+          : "The price customers pay for one unit.";
+      }
+      if (quantityLabel) {
+        quantityLabel.textContent = canned ? "Stock (cans)" : hasWeights ? "Stock (kg)" : "Quantity";
+      }
+      if (stockInput) {
+        stockInput.step = hasWeights ? "0.001" : "1";
+        stockInput.inputMode = hasWeights ? "decimal" : "numeric";
+      }
+      if (stockHint) {
+        stockHint.textContent = canned
+          ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
+          : hasWeights
+            ? "Enter the shared stock pool in kg. Orders subtract the selected size; decimals are supported."
+            : "Enter how many units you have in stock.";
+      }
+    }
+
+    function syncCategory() {
+      const canned = !!category && category.value === CANNED;
+      showSection(weightSection, !canned);
+      showSection(cansSection, canned);
+      syncFields();
+    }
+
+    function updateEmpty() {
+      variants.querySelectorAll("[data-variant-rows]").forEach((rows) => {
+        const key = rows.getAttribute("data-variant-rows");
+        const empty = variants.querySelector('[data-variant-empty="' + key + '"]');
+        if (empty) empty.hidden = rows.querySelectorAll(".admin-variant-row").length > 0;
+      });
+      syncFields();
+    }
+
+    variants.addEventListener("input", (e) => {
+      if (e.target.matches('[name="weight_kg"], [name="weight_price"]')) syncFields();
+    });
+
+    variants.addEventListener("click", (e) => {
+      const add = e.target.closest("[data-variant-add]");
+      if (add) {
+        const key = add.getAttribute("data-variant-add");
+        const rows = variants.querySelector('[data-variant-rows="' + key + '"]');
+        const template = variants.querySelector('[data-variant-template="' + key + '"]');
+        if (!rows || !template) return;
+        const row = template.content.firstElementChild.cloneNode(true);
+        rows.appendChild(row);
+        updateEmpty();
+        const first = row.querySelector("input");
+        if (first) first.focus();
+        return;
+      }
+      const remove = e.target.closest("[data-variant-remove]");
+      if (remove) {
+        const row = remove.closest(".admin-variant-row");
+        if (row) row.remove();
+        updateEmpty();
+      }
+    });
+
+    if (category) category.addEventListener("change", syncCategory);
+    syncCategory();
+    updateEmpty();
+  }
+
   function watchOrders(nav) {
     const soundBtn = nav.querySelector("[data-order-sound]");
     const badge = nav.querySelector("[data-order-badge]");

@@ -18,6 +18,7 @@ import (
 
 	"github.com/pipthablack/dilionpet/internal/middleware"
 	"github.com/pipthablack/dilionpet/internal/models"
+	"github.com/pipthablack/dilionpet/internal/pagination"
 	"github.com/pipthablack/dilionpet/internal/services"
 )
 
@@ -179,9 +180,6 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		"stockLabel": func(s models.ProductStatus) string {
 			return s.Label()
 		},
-		"inStock": func(s models.ProductStatus, qty int) bool {
-			return s.CanSell(qty)
-		},
 		"orderLabel": func(s models.OrderStatus) string {
 			return s.Label()
 		},
@@ -312,12 +310,15 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}
-	pages := int(math.Ceil(float64(total) / float64(f.PerPage)))
-	if pages < 1 {
-		pages = 1
-	}
-	if f.Page > pages {
-		f.Page = pages
+	page := pagination.Page{Number: f.Page, Limit: f.PerPage}.Clamp(total)
+	if page.Number != f.Page {
+		f.Page = page.Number
+		products, total, err = h.Products.List(r.Context(), f)
+		if err != nil {
+			h.Logger.Error("list products", "err", err)
+			http.Error(w, "something went wrong", http.StatusInternalServerError)
+			return
+		}
 	}
 	from, to := 0, 0
 	if total > 0 {
@@ -330,7 +331,7 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		Products:   products,
 		Filter:     f,
 		Total:      total,
-		TotalPages: pages,
+		TotalPages: page.TotalPages(total),
 		FromItem:   from,
 		ToItem:     to,
 	}
@@ -381,6 +382,18 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 		h.Logger.Error("product packs", "err", err)
 	} else {
 		p.Packs = packs
+	}
+	weights, err := h.Products.Weights(r.Context(), id)
+	if err != nil {
+		h.Logger.Error("product weights", "err", err)
+	} else {
+		selected := false
+		for i := range weights {
+			weights[i].Available = p.ProductStatus == models.StatusAvailable && p.WeightStockKg >= weights[i].Kg
+			weights[i].Selected = weights[i].Available && !selected
+			selected = selected || weights[i].Selected
+		}
+		p.Weights = weights
 	}
 	my, err := h.Products.GetMyRating(r.Context(), id, middleware.GuestID(r))
 	if err != nil {
@@ -532,6 +545,8 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 			msg = "A product in your cart is no longer available."
 		case services.ErrPriceMismatch:
 			msg = "Prices changed since you added items. Open your cart and try checkout again."
+		case services.ErrInvalidVariant:
+			msg = "A product size in your cart is no longer valid. Open your cart and update it."
 		}
 		h.render(w, r, "checkout.html", pageData{
 			Title:       "Checkout — DPK Petstore",
@@ -637,17 +652,12 @@ func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
 
 func parseFilter(r *http.Request) models.ProductFilter {
 	q := r.URL.Query()
+	page := pagination.Parse(q, "per_page", 15, 48)
 	f := models.ProductFilter{
 		Category: q.Get("category"),
 		Search:   strings.TrimSpace(q.Get("q")),
-		Page:     1,
-		PerPage:  15,
-	}
-	if p, err := strconv.Atoi(q.Get("page")); err == nil && p > 0 {
-		f.Page = p
-	}
-	if pp, err := strconv.Atoi(q.Get("per_page")); err == nil && pp > 0 && pp <= 48 {
-		f.PerPage = pp
+		Page:     page.Number,
+		PerPage:  page.Limit,
 	}
 	if min := q.Get("min_price"); min != "" {
 		if v, err := strconv.ParseFloat(min, 64); err == nil {

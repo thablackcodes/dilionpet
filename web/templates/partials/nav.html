@@ -7,10 +7,10 @@
       <span class="brand-tag">Paws, claws &amp; more</span>
     </span>
   </a>
-  <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" data-nav-toggle>
+  <button class="nav-toggle" type="button" aria-label="Open menu" aria-controls="site-nav" aria-expanded="false" data-nav-toggle>
     <span></span><span></span>
   </button>
-  <nav class="site-nav" data-nav>
+  <nav class="site-nav" id="site-nav" data-nav>
     <a href="/shop" class="{{if eq .ActiveNav "shop"}}is-active{{end}}">Shop</a>
     <a href="/shop?category=FOOD">Food</a>
     <a href="/shop?category=HEALTHCARE">Healthcare</a>

@@ -39,13 +39,25 @@
       <div class="product-detail-copy">
         <p class="eyebrow">{{categoryLabel .Category}}</p>
         <h1>{{.Name}}</h1>
-        <p class="price">{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}</p>
+        <p class="price">{{if and .Weights (gt (len .Weights) 1)}}from {{end}}{{money .Price}}{{if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}</p>
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
-        {{if inStock .ProductStatus .Quantity}}
-        <p class="stock">{{if .Packs}}{{.Quantity}} cans in stock{{else}}{{.Quantity}} in stock{{end}}</p>
-        <div class="add-block" data-pack-picker data-stock="{{.Quantity}}">
-          {{if .Packs}}
+        {{if .InStock}}
+        <p class="stock">{{if .Weights}}{{printf "%g" .WeightStockKg}} kg available{{else if .Packs}}{{.Quantity}} cans in stock{{else}}{{.Quantity}} in stock{{end}}</p>
+        <div class="add-block" data-pack-picker data-stock="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}">
+          {{if .Weights}}
+          <fieldset class="pack-picker">
+            <legend>Choose a size</legend>
+            {{range .Weights}}
+            <label class="pack-option {{if not .Available}}is-disabled{{end}}">
+              <input type="radio" name="variant-{{$.Product.ID}}" value="{{printf "%g" .Kg}}" data-weight-kg="{{printf "%g" .Kg}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Available}}disabled{{end}}>
+              <span class="pack-option-name">{{printf "%g" .Kg}} kg</span>
+              <span class="pack-option-price">{{money .Price}}</span>
+              {{if not .Available}}<span class="pack-option-stock">Unavailable</span>{{end}}
+            </label>
+            {{end}}
+          </fieldset>
+          {{else if .Packs}}
           <fieldset class="pack-picker">
             <legend>Choose a size</legend>
             <label class="pack-option">
@@ -68,7 +80,7 @@
           {{end}}
           <div class="add-form">
             <label>
-              Quantity{{if .Packs}} (packs){{end}}
+              Quantity{{if or .Packs .Weights}} (packs){{end}}
               <input type="number" data-qty min="1" max="{{.Quantity}}" value="1">
             </label>
             <button type="button"

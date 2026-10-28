@@ -88,10 +88,14 @@ const (
 )
 
 func (s ProductStatus) Label() string {
-	if s == StatusAvailable {
+	switch s {
+	case StatusAvailable:
 		return "In stock"
+	case StatusSold:
+		return "Sold"
+	default:
+		return "Out of stock"
 	}
-	return "Out of stock"
 }
 
 func (s ProductStatus) CanSell(qty int) bool {
@@ -167,6 +171,17 @@ func (p ProductPack) PerCan() float64 {
 	return p.Price / float64(p.Cans)
 }
 
+// ProductWeight is an optional weight option (for example 1kg or 3kg) with its
+// own price. Products without weights are sold at the base per-unit price.
+type ProductWeight struct {
+	ID        string
+	ProductID string
+	Kg        float64
+	Price     float64
+	Available bool
+	Selected  bool
+}
+
 type Product struct {
 	ID            string
 	Name          string
@@ -174,11 +189,17 @@ type Product struct {
 	ProductStatus ProductStatus
 	Price         float64
 	Quantity      int
+	WeightStockKg float64
 	Category      PetCategory
-	PerKg         bool           // sold by weight; price is per kilogram
-	ImageURL      string         // primary / thumbnail image
-	Images        []ProductImage // full gallery, ordered
-	Packs         []ProductPack  // optional multi-can bundles
+	PerKg         bool            // sold by weight; price is per kilogram
+	ImageURL      string          // primary / thumbnail image
+	Images        []ProductImage  // full gallery, ordered
+	Packs         []ProductPack   // optional multi-can bundles
+	Weights       []ProductWeight // optional weight options (kg)
+	HasPacks      bool            // true when the product has can packs
+	HasWeights    bool            // true when the product has weight options
+	InStock       bool            // true when at least one sellable unit can be fulfilled
+	MinWeightKg   float64         // smallest configured weight option
 	Featured      bool
 	CreatedAt     time.Time
 	RatingAvg     float64 // 0 when no ratings yet
@@ -246,7 +267,8 @@ type OrderItem struct {
 	OrderID      string
 	ProductID    string
 	Quantity     int
-	PackCans     int // cans per unit (0 = single unit / not a pack)
+	PackCans     int     // cans per unit (0 = single unit / not a pack)
+	WeightKg     float64 // kg per unit (0 = not sold by weight option)
 	PricePerItem float64
 	TotalPrice   float64
 	Product      *Product
