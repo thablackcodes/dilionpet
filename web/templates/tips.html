@@ -1,0 +1,225 @@
+{{define "tips.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="tips-page">
+  <header class="page-banner tips-page-banner">
+    <div class="page-banner-inner tips-hero">
+      <div class="tips-hero-copy">
+        <p class="tips-kicker">A little care goes a long way</p>
+        <h1>Everyday tips for a <em>happier</em> pet.</h1>
+        <p class="lede">Small, steady habits can make home life better for pets and the people who love them.</p>
+        <a class="btn btn-primary" href="/shop">Find everyday essentials <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="tips-hero-art" aria-hidden="true">
+        <span class="tips-hero-sun">✦</span>
+        <span class="tips-hero-paw">🐾</span>
+        <span class="tips-hero-caption">For paws,<br>claws &amp; all</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="tip-spotlight" data-tip-rotator role="region" aria-roledescription="carousel" aria-label="Rotating quick pet care tips" aria-live="off">
+    <div class="tip-spotlight-top">
+      <div>
+        <p class="tips-kicker">A little idea for today</p>
+        <h2>Quick tips, on rotation</h2>
+      </div>
+      <p class="tip-spotlight-count" data-tip-count>1 of 8</p>
+    </div>
+    <div class="tip-spotlight-slides">
+      <article class="tip-spotlight-slide" data-tip-slide>
+        <p class="tip-label">Water &amp; comfort</p><h3>Put water where your pet already spends time</h3>
+        <p>A second clean bowl in a favourite room can make drinking easier, especially for older pets or homes with more than one animal.</p>
+        <a href="#water-care">Read the 1-minute water guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">Mealtimes</p><h3>Measure today’s portion</h3>
+        <p>Use the food label as a starting point and ask your vet to help tailor portions to your pet’s age, activity, and health.</p>
+        <a href="#food-care">Read the food guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">Play &amp; rest</p><h3>Let your pet choose the pace</h3>
+        <p>Short, enjoyable play with breaks is easier to adapt to your pet than one long session.</p>
+        <a href="#movement-care">Read the play and rest guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">At home</p><h3>Do a floor-level safety check</h3>
+        <p>Look for loose cords, small objects, open bins, and household products within a curious pet’s reach.</p>
+        <a href="#home-safety">Read the home safety guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">Warm weather</p><h3>Check the ground before a walk</h3>
+        <p>Choose cooler hours and check pavement or sand before asking your pet to walk across it.</p>
+        <a href="#warm-weather">Read the warm-weather guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">Grooming</p><h3>Make grooming a short, calm routine</h3>
+        <p>Brief, gentle handling helps you notice changes and gives your pet time to get comfortable.</p>
+        <a href="#grooming-care">Read the grooming guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">Training</p><h3>Reward the behaviour you want to see</h3>
+        <p>Notice and reward small wins right away, then keep practice sessions short and upbeat.</p>
+        <a href="#training-care">Read the training guide <span aria-hidden="true">→</span></a>
+      </article>
+      <article class="tip-spotlight-slide" data-tip-slide hidden>
+        <p class="tip-label">Getting around</p><h3>Make travel equipment familiar at home</h3>
+        <p>Let your pet explore a carrier or harness in a calm setting before you need to go somewhere.</p>
+        <a href="#travel-care">Read the travel guide <span aria-hidden="true">→</span></a>
+      </article>
+    </div>
+    <div class="tip-spotlight-controls" data-tip-controls hidden>
+      <button class="tip-spotlight-button" type="button" data-tip-prev aria-label="Previous tip">←</button>
+      <button class="tip-spotlight-button" type="button" data-tip-pause aria-label="Pause automatic tip rotation">Pause</button>
+      <button class="tip-spotlight-button" type="button" data-tip-next aria-label="Next tip">→</button>
+    </div>
+  </section>
+
+  <section class="section tips-section" aria-labelledby="daily-tips-title">
+    <div class="section-head tips-section-head">
+      <p class="tips-kicker">Good basics, every day</p>
+      <h2 id="daily-tips-title">A few ways to care for them</h2>
+      <p>Every pet is different. Use these as everyday reminders and ask your veterinarian about your pet’s specific needs.</p>
+    </div>
+
+    <div class="tips-grid">
+      <details class="tip-card tip-card-peach" id="water-care">
+        <summary><span class="tip-icon" aria-hidden="true">💧</span><span class="tip-heading"><span class="tip-label">Every day · 1 min read</span><span class="tip-title">Keep fresh water close</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Water should be easy for your pet to find throughout the day. Put a clean bowl somewhere accessible and away from busy walkways, then refresh it whenever it looks dirty or has become warm. If you have more than one pet, watch that each can reach a bowl comfortably.</p>
+          <p>Some pets drink more readily from a wide, shallow dish; others prefer a fountain. Notice what your pet uses rather than assuming one setup suits everyone. Wash bowls regularly with soap and water, and rinse well so food residue and slime do not build up.</p>
+          <p>On hot days, offer extra water and a cool, shaded place to rest. Take water along on outings, especially when your pet will be active. A sudden change in drinking or urination is worth discussing with your veterinarian, particularly if it continues or comes with low energy or appetite changes.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-lilac" id="food-care">
+        <summary><span class="tip-icon" aria-hidden="true">🥣</span><span class="tip-heading"><span class="tip-label">Mealtimes · 2 min read</span><span class="tip-title">Choose food for your pet</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Start with food made for your pet’s species and life stage. A growing puppy or kitten has different needs from an adult, and some pets need a diet recommended by a veterinarian. Read the label, follow the feeding directions as a starting point, and adjust with your vet’s guidance as your pet grows or their routine changes.</p>
+          <p>Measure portions instead of filling a bowl by guesswork. Treats can be part of training and bonding, but keep them modest and make sure everyone in the home knows what has already been offered. Fresh water should always be available alongside meals.</p>
+          <p>When changing foods, ask your veterinarian how to make the change safely for your pet. Avoid giving human foods or supplements unless you know they are appropriate; some everyday ingredients can be harmful to animals. If your pet stops eating, has repeated stomach upset, or loses or gains weight unexpectedly, contact your vet rather than trying several diet changes at once.</p>
+          <p>A simple food diary can help: note the brand, portion, treats, appetite, and any changes you observe. It gives your vet useful context if a concern comes up.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-mint" id="movement-care">
+        <summary><span class="tip-icon" aria-hidden="true">🧶</span><span class="tip-heading"><span class="tip-label">Play &amp; rest · 2 min read</span><span class="tip-title">Make time to move and explore</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Play gives pets a chance to use their senses, practice natural behaviours, and spend time with you. The right activity depends on the animal: a dog may enjoy a sniffing walk, a cat may like short wand-toy sessions, and small animals may need safe ways to explore and forage. Keep sessions positive and let your pet take breaks.</p>
+          <p>Look for activities your pet chooses to join. Rotate toys, hide a few pieces of their usual food for a supervised search, or practise a short, reward-based training cue. Stop if your pet seems uncomfortable, frightened, unusually tired, or reluctant. Avoid forcing an interaction just because a toy or game is popular with other pets.</p>
+          <p>Rest matters too. Give your pet a quiet place where they can settle without being disturbed, especially if children or visitors are around. Older pets, young animals, and pets with health conditions may need a different pace or adapted play. Ask your veterinarian what level of activity is appropriate if you are unsure, or if you notice a sudden change in movement or energy.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-blue" id="home-safety">
+        <summary><span class="tip-icon" aria-hidden="true">🏡</span><span class="tip-heading"><span class="tip-label">At home · 1 min read</span><span class="tip-title">Make their space safer</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Take a slow look around your home from your pet’s height. Tuck away loose cords, secure rubbish, and store medicines, cleaning products, and small swallowable objects where curious paws and mouths cannot reach them. Keep doors, windows, balconies, and gates secure for the kind of pet you have.</p>
+          <p>Give your pet a comfortable place to rest with room to move away from noise. Keep food and water easy to access, and separate pets during meals if one tends to guard food. Check toys from time to time: remove items that are broken or small enough to swallow.</p>
+          <p>Make a household plan for visitors and children: explain how to approach gently and when to leave a resting pet alone. If you bring a new animal home, introduce spaces and other pets gradually. Your veterinarian can help you identify risks specific to your pet’s age, behaviour, and home setup.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-yellow" id="warm-weather">
+        <summary><span class="tip-icon" aria-hidden="true">☀️</span><span class="tip-heading"><span class="tip-label">Warm days · 2 min read</span><span class="tip-title">Plan around the heat</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Hot weather changes how and when pets can comfortably be outdoors. Choose cooler parts of the day for walks or play, carry water, and make sure there is shade and a way to come indoors. Pavements and sand can become very hot; check the surface before asking your pet to walk on it.</p>
+          <p>Never leave a pet alone in a parked vehicle, even for a short errand. Temperatures inside can rise quickly. At home, keep fresh water available and let your pet choose a cool resting spot. Avoid intense exercise when it is hot, and take extra care with pets who are very young, older, flat-faced, or living with a health condition.</p>
+          <p>Learn what is normal for your pet so you can notice when something changes. If your pet seems distressed, unusually weak, confused, or is breathing abnormally, move them to a cooler place and contact a veterinarian urgently for instructions. Do not rely on a fan or a bowl of water as a substitute for getting professional help when your pet appears unwell.</p>
+          <p>Plan outings ahead: pack water, know where shade is available, and keep activities short enough that your pet stays comfortable.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-rose" id="vet-visits">
+        <summary><span class="tip-icon" aria-hidden="true">🩺</span><span class="tip-heading"><span class="tip-label">Health basics · 2–3 min read</span><span class="tip-title">Keep up with vet visits</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Routine veterinary visits are a chance to talk about your pet as a whole: appetite, weight, movement, behaviour, teeth, skin, and any small changes you have noticed. Your vet can recommend a schedule based on your pet’s species, age, lifestyle, and health history. The right timing and care plan can differ from one animal to another.</p>
+          <p>Before an appointment, write down questions so you do not have to remember everything in the room. Bring a list of foods, treats, supplements, and medicines, plus notes about when a concern began. Photos or short videos can help explain something that does not happen at the clinic, such as an unusual movement or skin change.</p>
+          <p>Use visits to ask about preventive care that fits your area and your pet. Topics may include vaccines, parasite prevention, dental health, safe exercise, grooming, and nutrition. Do not start or stop medication, use a product intended for another animal, or follow a dose you found online without checking with your veterinarian.</p>
+          <p>Between appointments, notice what is normal for your pet: how they eat, drink, move, sleep, and behave. Contact your veterinary clinic if a change is sudden, persistent, or worrying. For urgent symptoms, call ahead and follow the clinic’s advice rather than waiting for a routine checkup. Keeping a simple care record makes it easier for every family member to share updates with the vet.</p>
+          <p>A little preparation can make visits calmer. Bring any previous records you have, write down the names of medicines and supplements, and note when you first noticed a change. If your pet gets nervous travelling, ask the clinic how to make the journey easier. For cats and small pets, a secure carrier with a familiar blanket can help; let your vet know if handling or travel is a challenge.</p>
+          <p>Before you leave, make sure you understand the plan: what to do at home, when to check back, and who to call if things change. It is completely fine to ask the clinic to repeat an instruction or write it down. These notes help you follow through and give your pet consistent care between visits.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-lilac" id="grooming-care">
+        <summary><span class="tip-icon" aria-hidden="true">🪮</span><span class="tip-heading"><span class="tip-label">Coat &amp; comfort · 1 min read</span><span class="tip-title">Keep grooming gentle and regular</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Grooming can be a useful chance to check your pet’s coat, skin, ears, paws, and nails. Choose tools made for your animal and coat type, and start with a few calm minutes so the routine feels manageable. Let your pet sniff the brush and reward relaxed behaviour.</p>
+          <p>Brush gently in the direction that feels comfortable for your pet. Pause if they pull away, stiffen, or seem distressed. Mats, sore skin, nail trimming, and ear cleaning can be difficult to handle safely at home; ask your veterinarian or a qualified groomer to show you what is appropriate. Avoid putting cotton buds or unapproved products into ears, and never use human shampoo unless your vet says it is suitable.</p>
+          <p>If you notice a new lump, persistent itching, redness, discharge, or a painful area, contact your vet rather than trying to treat it with a cosmetic product.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-mint" id="dental-care">
+        <summary><span class="tip-icon" aria-hidden="true">🦷</span><span class="tip-heading"><span class="tip-label">Teeth &amp; gums · 2 min read</span><span class="tip-title">Make mouth care part of the routine</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Mouth care is part of your pet’s overall wellbeing. Ask your veterinarian to check the teeth and gums and to recommend a home routine for your particular animal. Dogs, cats, and other pets have different needs, so products and techniques should be chosen for the species.</p>
+          <p>If your vet recommends brushing, introduce it gradually. Let your pet get comfortable with gentle handling around the muzzle first, then build up a few seconds at a time with pet-safe toothpaste and an appropriate brush. Do not use human toothpaste. Keep sessions calm and reward cooperation; a short, positive attempt is more useful than holding a frightened pet still.</p>
+          <p>Watch for changes such as difficulty eating, dropping food, strong mouth odour, bleeding, or pawing at the face. These signs deserve a veterinary check. Chews and dental products are not a substitute for an examination, and very hard items can damage teeth. Ask your clinic which options are safe and whether your pet needs professional dental care.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-yellow" id="training-care">
+        <summary><span class="tip-icon" aria-hidden="true">⭐</span><span class="tip-heading"><span class="tip-label">Learning together · 1 min read</span><span class="tip-title">Keep training kind and consistent</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>Training works best when everyone at home uses the same simple cues and rewards the behaviour they want to encourage. Pick one small goal, such as settling on a mat or coming when called, and practise in a quiet place before adding distractions.</p>
+          <p>Use something your pet enjoys as a reward: a small piece of their usual food, a toy, or cheerful attention. Reward the moment they get it right, keep sessions brief, and finish while they are still engaged. If they are confused, make the task easier rather than repeating a cue louder or punishing mistakes.</p>
+          <p>Never force a pet into a situation that frightens them. For persistent fear, aggression, or behaviour that puts anyone at risk, ask your veterinarian for help finding a qualified, humane behaviour professional.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-blue" id="travel-care">
+        <summary><span class="tip-icon" aria-hidden="true">🧳</span><span class="tip-heading"><span class="tip-label">Out and about · 2 min read</span><span class="tip-title">Prepare your pet for travel</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>For a calmer trip, make the carrier, crate, harness, or car restraint familiar before travel day. Leave it open at home with bedding or treats nearby and let your pet investigate at their own pace. For car journeys, use a secure restraint designed for your animal; a loose pet can distract the driver and may be hurt during a sudden stop.</p>
+          <p>Plan stops and pack what your pet needs, such as water, food, waste bags, medication, and familiar bedding. Keep identification on your pet and make sure contact details are current. Do not leave an animal alone in a parked vehicle, even briefly.</p>
+          <p>If your pet becomes very anxious or unwell while travelling, speak with your veterinarian well before the trip. Never give human or leftover medication to make a pet sleepy. For long-distance or cross-border travel, check requirements with your vet and the relevant transport provider early, since preparation can take time.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-rose" id="new-pet-care">
+        <summary><span class="tip-icon" aria-hidden="true">🐕</span><span class="tip-heading"><span class="tip-label">New family member · 2 min read</span><span class="tip-title">Give new pets time to settle in</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>A new home brings unfamiliar sounds, people, smells, and routines. Set up a quiet area with water, a comfortable resting place, and the supplies your pet needs. Let them explore gradually and keep early days predictable. Some pets want to investigate right away; others need more time and space.</p>
+          <p>When introducing resident pets, begin with distance and calm, brief interactions. Use barriers or separate rooms when needed, and supervise every meeting. Give each animal their own safe retreat, food area, and attention. Do not make them share bowls, beds, or toys until they are comfortable, and never leave them together unsupervised before you know how they behave.</p>
+          <p>Keep children involved with clear rules: let the animal approach, avoid disturbing them while eating or sleeping, and ask an adult to supervise. If tension or fear continues, separate the pets and ask your veterinarian or a qualified behaviour professional for a gradual introduction plan.</p>
+        </div>
+      </details>
+
+      <details class="tip-card tip-card-peach" id="identification-care">
+        <summary><span class="tip-icon" aria-hidden="true">🏷️</span><span class="tip-heading"><span class="tip-label">Peace of mind · 1 min read</span><span class="tip-title">Keep identification details current</span></span><span class="tip-toggle" aria-hidden="true">＋</span></summary>
+        <div class="tip-guide-copy">
+          <p>A secure collar tag with a current phone number can help someone contact you if your pet wanders. Check that the tag is readable and that the collar fits comfortably without being loose enough to catch on things. Indoor pets can also slip out through an open door or during a move.</p>
+          <p>Ask your veterinarian whether microchipping is suitable and how to register it where you live. A chip only helps reunite you when its contact details are up to date, so update the record if you change your number or address. Keep a recent photo of your pet and note identifying features in case you ever need to ask neighbours or local shelters for help.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <section class="tips-sources" aria-labelledby="tips-sources-title">
+    <div>
+      <p class="tips-kicker">More to explore</p>
+      <h2 id="tips-sources-title">Trusted reading for pet parents</h2>
+      <p>These general reminders are not a substitute for advice from your veterinarian.</p>
+    </div>
+    <div class="tips-source-links">
+      <a href="https://ebusiness.avma.org/files/productdownloads/mcm-client-brochures-pet-ownership-2024.pdf" target="_blank" rel="noopener">AVMA · Pet ownership and everyday care <span aria-hidden="true">↗</span></a>
+      <a href="https://avma.org/resources/pet-owners/petcare/warm-weather-pet-safety" target="_blank" rel="noopener">AVMA · Warm-weather pet safety <span aria-hidden="true">↗</span></a>
+      <a href="https://www.aspca.org/pet-care/general-pet-care/moving-your-pet" target="_blank" rel="noopener">ASPCA · Making a home safer for pets <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+
+  <section class="tips-cta">
+    <div>
+      <p class="tips-kicker">Need a hand?</p>
+      <h2>We’re happy to help you find the right everyday essentials.</h2>
+    </div>
+    <a class="btn btn-primary" href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore, I have a question about caring for my pet."}}" target="_blank" rel="noopener">Ask us on WhatsApp <span aria-hidden="true">→</span></a>
+  </section>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

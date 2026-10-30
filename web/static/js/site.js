@@ -126,6 +126,89 @@
     }
   }
 
+  document.querySelectorAll("[data-tip-rotator]").forEach((rotator) => {
+    const slides = [...rotator.querySelectorAll("[data-tip-slide]")];
+    const controls = rotator.querySelector("[data-tip-controls]");
+    const previous = rotator.querySelector("[data-tip-prev]");
+    const next = rotator.querySelector("[data-tip-next]");
+    const pause = rotator.querySelector("[data-tip-pause]");
+    const count = rotator.querySelector("[data-tip-count]");
+    if (slides.length < 2 || !controls || !previous || !next || !pause) return;
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let index = slides.findIndex((slide) => !slide.hidden);
+    if (index < 0) index = 0;
+    let timer = null;
+    let userPaused = false;
+    let resumeOnPointerLeave = false;
+
+    const show = (newIndex, announce = false) => {
+      index = (newIndex + slides.length) % slides.length;
+      slides.forEach((slide, slideIndex) => { slide.hidden = slideIndex !== index; });
+      if (count) count.textContent = `${index + 1} of ${slides.length}`;
+      rotator.setAttribute("aria-live", announce ? "polite" : "off");
+    };
+    const stopTimer = () => {
+      if (timer !== null) window.clearInterval(timer);
+      timer = null;
+    };
+    const startTimer = () => {
+      stopTimer();
+      if (reduceMotion || userPaused || document.hidden) return;
+      rotator.setAttribute("aria-live", "off");
+      timer = window.setInterval(() => show(index + 1), 10000);
+      pause.textContent = "Pause";
+      pause.setAttribute("aria-label", "Pause automatic tip rotation");
+    };
+    const pauseForInteraction = () => {
+      userPaused = true;
+      stopTimer();
+      pause.textContent = "Resume";
+      pause.setAttribute("aria-label", "Resume automatic tip rotation");
+    };
+
+    show(index);
+    controls.hidden = false;
+    if (reduceMotion) {
+      pause.hidden = true;
+    } else {
+      startTimer();
+    }
+    previous.addEventListener("click", () => {
+      pauseForInteraction();
+      show(index - 1, true);
+    });
+    next.addEventListener("click", () => {
+      pauseForInteraction();
+      show(index + 1, true);
+    });
+    pause.addEventListener("click", () => {
+      userPaused = !userPaused;
+      if (userPaused) {
+        stopTimer();
+        pause.textContent = "Resume";
+        pause.setAttribute("aria-label", "Resume automatic tip rotation");
+      } else {
+        startTimer();
+      }
+    });
+    rotator.addEventListener("mouseenter", () => {
+      resumeOnPointerLeave = timer !== null;
+      stopTimer();
+    });
+    rotator.addEventListener("mouseleave", () => {
+      if (resumeOnPointerLeave && !userPaused) startTimer();
+      resumeOnPointerLeave = false;
+    });
+    rotator.addEventListener("focusin", () => {
+      pauseForInteraction();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopTimer();
+      else if (!userPaused && !reduceMotion) startTimer();
+    });
+  });
+
   const marquees = document.querySelectorAll("[data-marquee] .testimonial-marquee-track");
   if (marquees.length && "IntersectionObserver" in window) {
     const io = new IntersectionObserver(

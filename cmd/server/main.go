@@ -127,6 +127,10 @@ func main() {
 	r.Get("/media/products/{id}", h.ProductPhoto)
 	r.Post("/products/{id}/rate", h.RateProduct)
 	r.Get("/about", h.About)
+	r.Get("/tips", h.PetTips)
+	r.Get("/tips/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/tips", http.StatusPermanentRedirect)
+	})
 	r.Get("/reviews", h.Testimonials)
 	r.Get("/stories", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/reviews", http.StatusPermanentRedirect)

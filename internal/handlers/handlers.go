@@ -463,6 +463,13 @@ func (h *Handlers) Testimonials(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handlers) PetTips(w http.ResponseWriter, r *http.Request) {
+	h.render(w, r, "tips.html", pageData{
+		Title:     "Pet Care Tips — DPK Petstore",
+		ActiveNav: "tips",
+	})
+}
+
 func (h *Handlers) CartPage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "cart.html", pageData{
 		Title:     "Cart — DPK Petstore",
