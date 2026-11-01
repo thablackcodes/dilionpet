@@ -46,8 +46,16 @@
       </label>
     </div>
 
+    <div class="admin-grid-2" data-cage-size-section hidden>
+      <label>
+        Cage size
+        <input name="size" type="text" maxlength="120" placeholder="e.g. 90 × 60 × 75 cm" value="{{.Size}}" data-cage-size-input>
+      </label>
+      <p class="muted admin-upload-hint">Enter this cage’s dimensions or size label. Customers will see it on the product page.</p>
+    </div>
+
     <div class="admin-variants" data-variants>
-      <fieldset class="admin-variant-card" data-variant-section="weight"{{if eq (printf "%s" .Category) "CANNED_FOOD"}} hidden{{end}}>
+      <fieldset class="admin-variant-card" data-variant-section="weight"{{if or (eq (printf "%s" .Category) "CANNED_FOOD") (eq (printf "%s" .Category) "CAT_CANNED_FOOD") (eq (printf "%s" .Category) "CAGES")}} hidden{{end}}>
         <legend>Weight-based pack sizes</legend>
         <p class="muted admin-upload-hint">Add the pack sizes customers can choose. Stock is one shared pool measured in kg; each order subtracts its selected size.</p>
         <div class="admin-variant-rows" data-variant-rows="weight">
@@ -69,7 +77,7 @@
         <p class="admin-variant-empty" data-variant-empty="weight">No weight options — this product sells at the base price above.</p>
       </fieldset>
 
-      <fieldset class="admin-variant-card" data-variant-section="cans"{{if ne (printf "%s" .Category) "CANNED_FOOD"}} hidden{{end}}>
+      <fieldset class="admin-variant-card" data-variant-section="cans"{{if and (ne (printf "%s" .Category) "CANNED_FOOD") (ne (printf "%s" .Category) "CAT_CANNED_FOOD")}} hidden{{end}}>
         <legend>Can packs <span class="muted">(canned food only)</span></legend>
         <p class="muted admin-upload-hint">Add each can pack you sell — for example 3 cans, 6 cans or 12 cans — with the total price for that pack.</p>
         <div class="admin-variant-rows" data-variant-rows="cans">

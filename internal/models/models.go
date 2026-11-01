@@ -8,22 +8,28 @@ import (
 type PetCategory string
 
 const (
-	CategoryFood         PetCategory = "FOOD"
-	CategoryToys         PetCategory = "TOYS"
-	CategoryAccessories  PetCategory = "ACCESSORIES"
-	CategoryGrooming     PetCategory = "GROOMING"
-	CategoryHealthcare   PetCategory = "HEALTHCARE"
-	CategoryBedding      PetCategory = "BEDDING"
-	CategoryTraining     PetCategory = "TRAINING"
-	CategorySupplement   PetCategory = "SUPPLEMENT"
-	CategoryMultivitamin PetCategory = "MULTIVITAMIN"
-	CategoryTickTablet   PetCategory = "TICK_TABLET"
-	CategoryTickSpray    PetCategory = "TICK_SPRAY"
-	CategorySponge       PetCategory = "SPONGE"
-	CategoryCannedFood   PetCategory = "CANNED_FOOD"
-	CategoryDryFood      PetCategory = "DRY_FOOD"
-	CategoryDogCarrier   PetCategory = "DOG_CARRIER"
-	CategoryCages        PetCategory = "CAGES"
+	CategoryFood           PetCategory = "FOOD"
+	CategoryToys           PetCategory = "TOYS"
+	CategoryAccessories    PetCategory = "ACCESSORIES"
+	CategoryGrooming       PetCategory = "GROOMING"
+	CategoryHealthcare     PetCategory = "HEALTHCARE"
+	CategoryBedding        PetCategory = "BEDDING"
+	CategoryTraining       PetCategory = "TRAINING"
+	CategorySupplement     PetCategory = "SUPPLEMENT"
+	CategoryMultivitamin   PetCategory = "MULTIVITAMIN"
+	CategoryTickTablet     PetCategory = "TICK_TABLET"
+	CategoryTickSpray      PetCategory = "TICK_SPRAY"
+	CategorySponge         PetCategory = "SPONGE"
+	CategoryCannedFood     PetCategory = "CANNED_FOOD"
+	CategoryDryFood        PetCategory = "DRY_FOOD"
+	CategoryDogCarrier     PetCategory = "DOG_CARRIER"
+	CategoryCages          PetCategory = "CAGES"
+	CategoryCatLitterSand  PetCategory = "CAT_LITTER_SAND"
+	CategoryCatLitterBox   PetCategory = "CAT_LITTER_BOX"
+	CategoryCatAccessories PetCategory = "CAT_ACCESSORIES"
+	CategoryCatDryFood     PetCategory = "CAT_DRY_FOOD"
+	CategoryCatCannedFood  PetCategory = "CAT_CANNED_FOOD"
+	CategoryDentalCare     PetCategory = "DENTAL_CARE"
 )
 
 func AllCategories() []PetCategory {
@@ -33,6 +39,8 @@ func AllCategories() []PetCategory {
 		CategorySupplement, CategoryMultivitamin, CategoryTickTablet, CategoryTickSpray,
 		CategorySponge, CategoryCannedFood, CategoryDryFood,
 		CategoryDogCarrier, CategoryCages,
+		CategoryCatLitterSand, CategoryCatLitterBox, CategoryCatAccessories,
+		CategoryCatDryFood, CategoryCatCannedFood, CategoryDentalCare,
 	}
 }
 
@@ -45,7 +53,7 @@ func (c PetCategory) Label() string {
 	case CategoryAccessories:
 		return "Accessories"
 	case CategoryGrooming:
-		return "Grooming"
+		return "Grooming Kit"
 	case CategoryHealthcare:
 		return "Healthcare"
 	case CategoryBedding:
@@ -70,6 +78,18 @@ func (c PetCategory) Label() string {
 		return "Dogs carrier"
 	case CategoryCages:
 		return "Cages"
+	case CategoryCatLitterSand:
+		return "Cat litter sand"
+	case CategoryCatLitterBox:
+		return "Cat litter box"
+	case CategoryCatAccessories:
+		return "Cat accessories"
+	case CategoryCatDryFood:
+		return "Cat dry food"
+	case CategoryCatCannedFood:
+		return "Cat canned food"
+	case CategoryDentalCare:
+		return "Dental care"
 	default:
 		return string(c)
 	}
@@ -186,6 +206,7 @@ type Product struct {
 	ID            string
 	Name          string
 	Description   string
+	Size          string
 	ProductStatus ProductStatus
 	Price         float64
 	Quantity      int

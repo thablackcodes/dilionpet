@@ -7,7 +7,7 @@
     </div>
     <div class="admin-mobile-card-body">
       <h3>{{.Name}} {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}</h3>
-      <p class="muted">{{categoryLabel .Category}} · {{money .Price}}</p>
+      <p class="muted">{{categoryLabel .Category}}{{if and (eq (printf "%s" .Category) "CAGES") .Size}} · {{.Size}}{{end}} · {{money .Price}}</p>
       <p><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span> · Stock {{if .HasWeights}}{{printf "%g kg" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}</p>
       <div class="admin-mobile-actions">
         <a class="admin-btn" href="/admin/products/{{.ID}}/edit">Edit</a>
@@ -35,7 +35,7 @@
           <strong>{{.Name}}</strong>
           {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}
         </td>
-        <td>{{categoryLabel .Category}}</td>
+        <td>{{categoryLabel .Category}}{{if and (eq (printf "%s" .Category) "CAGES") .Size}} · {{.Size}}{{end}}</td>
         <td>{{money .Price}}</td>
         <td>{{if .HasWeights}}{{printf "%g kg" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}</td>
         <td><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span></td>

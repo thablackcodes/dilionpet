@@ -10,6 +10,7 @@
   <div class="product-card-body">
     <p class="eyebrow">{{categoryLabel .Category}}</p>
     <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
+    {{if and (eq (printf "%s" .Category) "CAGES") .Size}}<p class="card-size">Size: {{.Size}}</p>{{end}}
     {{if .Description}}<p class="card-desc">{{.Description}}</p>{{end}}
     <p class="price">{{if .HasWeights}}from {{money .Price}}{{else}}{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}{{end}}</p>
     {{if gt .RatingCount 0}}

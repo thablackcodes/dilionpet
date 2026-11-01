@@ -543,7 +543,8 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 
 	var packs []services.ProductPackInput
 	category := models.PetCategory(r.FormValue("category"))
-	if category == models.CategoryCannedFood {
+	cannedCategory := category == models.CategoryCannedFood || category == models.CategoryCatCannedFood
+	if cannedCategory {
 		canSizes := r.Form["pack_cans"]
 		canPrices := r.Form["pack_price"]
 		for i, rawCans := range canSizes {
@@ -571,7 +572,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 
 	var weights []services.ProductWeightInput
-	if category != models.CategoryCannedFood {
+	if !cannedCategory {
 		kgs := r.Form["weight_kg"]
 		kgPrices := r.Form["weight_price"]
 		for i, rawKg := range kgs {
@@ -615,6 +616,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	in := services.ProductInput{
 		Name:          strings.TrimSpace(r.FormValue("name")),
 		Description:   strings.TrimSpace(r.FormValue("description")),
+		Size:          strings.TrimSpace(r.FormValue("size")),
 		Price:         price,
 		Quantity:      qty,
 		WeightStockKg: weightStockKg,
@@ -636,6 +638,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 	p := &models.Product{
 		Name:          in.Name,
 		Description:   in.Description,
+		Size:          in.Size,
 		Price:         in.Price,
 		Quantity:      in.Quantity,
 		WeightStockKg: in.WeightStockKg,

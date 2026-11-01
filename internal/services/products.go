@@ -31,7 +31,7 @@ END`
 const productSelect = `
 	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
 	       p.weight_stock_kg,
-	       p.category, p.per_kg, ` + publicImageSQL + `,
+	       p.category, COALESCE(p.size,''), p.per_kg, ` + publicImageSQL + `,
 	       EXISTS (SELECT 1 FROM product_packs pp WHERE pp.product_id = p.id),
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
 	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
@@ -296,7 +296,7 @@ func scanProduct(row scannable) (*models.Product, error) {
 	var status, category string
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
-		&category, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
+		&category, &p.Size, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
 		&p.MinWeightKg,
 		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
@@ -349,6 +349,7 @@ type ProductWeightInput struct {
 type ProductInput struct {
 	Name          string
 	Description   string
+	Size          string
 	Price         float64
 	Quantity      int
 	WeightStockKg float64
@@ -378,9 +379,9 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO products (id, name, description, price, quantity, weight_stock_kg, category, per_kg, image_url, featured, product_status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.PerKg, "", in.Featured, string(in.ProductStatus))
+		INSERT INTO products (id, name, description, price, quantity, weight_stock_kg, category, size, per_kg, image_url, featured, product_status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.Size, in.PerKg, "", in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -466,9 +467,9 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	tag, err := tx.Exec(ctx, `
 		UPDATE products
 		SET name = $2, description = $3, price = $4, quantity = $5, weight_stock_kg = $6, category = $7,
-		    per_kg = $8, image_url = $9, featured = $10, product_status = $11
+		    size = $8, per_kg = $9, image_url = $10, featured = $11, product_status = $12
 		WHERE id = $1
-	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
+	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.Size, in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -781,6 +782,10 @@ func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int,
 }
 
 func normalizeProductInput(in *ProductInput) {
+	in.Size = strings.TrimSpace(in.Size)
+	if in.Category != models.CategoryCages {
+		in.Size = ""
+	}
 	if len(in.Weights) == 0 {
 		in.WeightStockKg = 0
 		return
@@ -818,6 +823,12 @@ func validateProductInput(in ProductInput) error {
 	}
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
+	}
+	if in.Category == models.CategoryCages && in.Size == "" {
+		return fmt.Errorf("cage size is required")
+	}
+	if len([]rune(in.Size)) > 120 {
+		return fmt.Errorf("size must be 120 characters or fewer")
 	}
 	seenCans := make(map[int]bool, len(in.Packs))
 	for _, p := range in.Packs {

@@ -39,6 +39,7 @@
       <div class="product-detail-copy">
         <p class="eyebrow">{{categoryLabel .Category}}</p>
         <h1>{{.Name}}</h1>
+        {{if and (eq (printf "%s" .Category) "CAGES") .Size}}<p class="product-size"><strong>Size:</strong> {{.Size}}</p>{{end}}
         <p class="price">{{if and .Weights (gt (len .Weights) 1)}}from {{end}}{{money .Price}}{{if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}</p>
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>

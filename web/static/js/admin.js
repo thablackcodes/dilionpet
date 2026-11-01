@@ -83,7 +83,10 @@
   const variants = document.querySelector("[data-variants]");
   if (variants) {
     const category = document.querySelector("[data-category-select]");
-    const CANNED = "CANNED_FOOD";
+    const CANNED = new Set(["CANNED_FOOD", "CAT_CANNED_FOOD"]);
+    const CAGES = "CAGES";
+    const cageSizeSection = document.querySelector("[data-cage-size-section]");
+    const cageSizeInput = document.querySelector("[data-cage-size-input]");
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
     const cansSection = variants.querySelector('[data-variant-section="cans"]');
     const priceInput = document.querySelector("[data-price-input]");
@@ -112,9 +115,9 @@
     }
 
     function syncFields() {
-      const canned = !!category && category.value === CANNED;
+      const canned = !!category && CANNED.has(category.value);
       const prices = weightPrices();
-      const hasWeights = !canned && prices.length > 0;
+      const hasWeights = !canned && (!category || category.value !== CAGES) && prices.length > 0;
 
       if (priceInput) {
         priceInput.readOnly = hasWeights;
@@ -144,9 +147,12 @@
     }
 
     function syncCategory() {
-      const canned = !!category && category.value === CANNED;
-      showSection(weightSection, !canned);
+      const canned = !!category && CANNED.has(category.value);
+      const cages = !!category && category.value === CAGES;
+      showSection(weightSection, !canned && !cages);
       showSection(cansSection, canned);
+      showSection(cageSizeSection, cages);
+      if (cageSizeInput) cageSizeInput.required = cages;
       syncFields();
     }
 
