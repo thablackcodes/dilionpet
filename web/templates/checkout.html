@@ -7,7 +7,7 @@
     <div class="page-banner-inner">
       <p class="brand-mark">DPK Petstore</p>
       <h1>Checkout</h1>
-      <p class="lede">Tell us where to deliver. We confirm item prices on our side when you place the order.</p>
+      <p class="lede">Enter your delivery details, then pay by bank transfer. Your order is sent to the store only after you tap “I have paid”.</p>
     </div>
   </header>
 
@@ -34,7 +34,12 @@
           Delivery address
           <textarea name="address" rows="4" required placeholder="Street, area, landmark in Ile-Ife">{{.FormAddress}}</textarea>
         </label>
-        <button type="submit" class="btn btn-primary">Place order</button>
+        <div class="checkout-payment-method">
+          <p class="eyebrow">Payment method</p>
+          <strong>Bank transfer</strong>
+          <p>Pay to our {{.TransferAccount.Bank}} account. We’ll confirm your payment after checking the transfer.</p>
+        </div>
+        <button type="submit" class="btn btn-primary">Continue to payment</button>
       </form>
 
       <aside class="checkout-summary" id="checkout-summary-root">
