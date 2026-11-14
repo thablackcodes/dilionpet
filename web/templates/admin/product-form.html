@@ -17,22 +17,10 @@
     <p class="muted">This text shows on the shop cards and the product page.</p>
     <div class="admin-grid-2">
       <label>
-        <span data-price-label>Price (₦)</span>
-        <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input>
-      </label>
-      <label>
-        <span data-quantity-label>Quantity</span>
-        <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input>
-      </label>
-    </div>
-    <p class="muted admin-upload-hint" data-price-hint>The price customers pay for one unit.</p>
-    <p class="muted admin-upload-hint" data-stock-hint>Enter how many units you have in stock.</p>
-    <div class="admin-grid-2">
-      <label>
         Category
         <select name="category" required data-category-select>
           {{range $.Categories}}
-          <option value="{{.}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
+          <option value="{{.}}" data-size-options="{{.SupportsSizes}}" data-weight-options="{{.SupportsWeights}}" data-can-options="{{.SupportsCans}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
           {{end}}
         </select>
       </label>
@@ -46,35 +34,47 @@
       </label>
     </div>
 
-    <div class="admin-grid-2" data-cage-size-section hidden>
-      <label>
-        Cage size
-        <input name="size" type="text" maxlength="120" placeholder="e.g. 90 × 60 × 75 cm" value="{{.Size}}" data-cage-size-input>
+    <div class="admin-grid-2" data-base-fields{{if .Category.SupportsSizes}} hidden{{end}}>
+      <label data-unit-price-field{{if or .Weights .Category.SupportsSizes}} hidden{{end}}>
+        <span data-price-label>Price (₦)</span>
+        <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input{{if or .Weights .Category.SupportsSizes}} disabled{{end}}>
       </label>
-      <p class="muted admin-upload-hint">Enter this cage’s dimensions or size label. Customers will see it on the product page.</p>
+      <label data-stock-field{{if .Category.SupportsSizes}} hidden{{end}}>
+        <span data-quantity-label>Quantity</span>
+        <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if .Category.SupportsSizes}} disabled{{end}}>
+      </label>
+    </div>
+    <p class="muted admin-upload-hint" data-price-hint{{if or .Weights .Category.SupportsSizes}} hidden{{end}}>The price customers pay for one unit.</p>
+    <p class="muted admin-upload-hint" data-stock-hint{{if .Category.SupportsSizes}} hidden{{end}}>Enter how many units you have in stock.</p>
+    <div data-volume-section{{if ne (printf "%s" .Category) "TICK_SPRAY"}} hidden{{end}}>
+      <label>
+        Bottle volume (ml)
+        <input name="volume_ml" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 250" value="{{if .VolumeML}}{{.VolumeML}}{{end}}" data-volume-input{{if eq (printf "%s" .Category) "TICK_SPRAY"}} required{{end}}>
+      </label>
+      <p class="muted admin-upload-hint">Enter the volume of one bottle. Customers will see it in the shop and on the product page.</p>
     </div>
 
     <div class="admin-variants" data-variants>
-      <fieldset class="admin-variant-card" data-variant-section="weight"{{if or (eq (printf "%s" .Category) "CANNED_FOOD") (eq (printf "%s" .Category) "CAT_CANNED_FOOD") (eq (printf "%s" .Category) "CAGES")}} hidden{{end}}>
+      <fieldset class="admin-variant-card" data-variant-section="weight"{{if not .Category.SupportsWeights}} hidden{{end}}>
         <legend>Weight-based pack sizes</legend>
-        <p class="muted admin-upload-hint">Add the pack sizes customers can choose. Stock is one shared pool measured in kg; each order subtracts its selected size.</p>
+        <p class="muted admin-upload-hint">Add the pack sizes customers can choose. Enter the price once for each pack size. Stock above is the total kg available across all packs.</p>
         <div class="admin-variant-rows" data-variant-rows="weight">
           {{range .Weights}}
           <div class="admin-variant-row">
             <label>
               Weight (kg)
-              <input name="weight_kg" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1" value="{{printf "%g" .Kg}}">
+              <input name="weight_kg" required type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1" value="{{printf "%g" .Kg}}">
             </label>
             <label>
               Price (₦)
-              <input name="weight_price" type="number" min="0" step="1" placeholder="0" value="{{printf "%.0f" .Price}}">
+              <input name="weight_price" required type="number" min="0" step="1" placeholder="0" value="{{printf "%.0f" .Price}}">
             </label>
             <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove weight option">×</button>
           </div>
           {{end}}
         </div>
         <button type="button" class="admin-variant-add" data-variant-add="weight">+ Add weight</button>
-        <p class="admin-variant-empty" data-variant-empty="weight">No weight options — this product sells at the base price above.</p>
+        <p class="admin-variant-empty" data-variant-empty="weight">No weight options yet. Use the unit price above, or add a weight to price by pack size.</p>
       </fieldset>
 
       <fieldset class="admin-variant-card" data-variant-section="cans"{{if and (ne (printf "%s" .Category) "CANNED_FOOD") (ne (printf "%s" .Category) "CAT_CANNED_FOOD")}} hidden{{end}}>
@@ -99,15 +99,40 @@
         <p class="admin-variant-empty" data-variant-empty="cans">No can packs — the single-can price above is used.</p>
       </fieldset>
 
+      <fieldset class="admin-variant-card" data-variant-section="sizes"{{if not .Category.SupportsSizes}} hidden{{end}}>
+        <legend>Product sizes</legend>
+        <p class="muted admin-upload-hint">Add each size with its own price and stock. Customers choose a size before adding to cart.</p>
+        <div class="admin-variant-rows" data-variant-rows="sizes">
+        {{range .Sizes}}
+        <div class="admin-variant-row admin-size-row">
+          <label>Size / dimensions<input name="size_label" maxlength="120" placeholder="e.g. Medium · 90 × 60 cm" value="{{.Label}}" required></label>
+          <label>Price (₦)<input name="size_price" type="number" min="0" max="99999999" step="1" value="{{printf "%.0f" .Price}}" required></label>
+          <label>Stock<input name="size_quantity" type="number" min="0" max="1000000" step="1" value="{{.Quantity}}" required></label>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove size">×</button>
+        </div>
+        {{end}}
+        </div>
+        <button type="button" class="admin-variant-add" data-variant-add="sizes">+ Add size</button>
+        <p class="admin-variant-empty" data-variant-empty="sizes">Add at least one size.</p>
+      </fieldset>
+      <template data-variant-template="sizes">
+        <div class="admin-variant-row admin-size-row">
+          <label>Size / dimensions<input name="size_label" maxlength="120" placeholder="e.g. Medium · 90 × 60 cm"  required></label>
+          <label>Price (₦)<input name="size_price" type="number" min="0" max="99999999" step="1"  required></label>
+          <label>Stock<input name="size_quantity" type="number" min="0" max="1000000" step="1"  required></label>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove size">×</button>
+        </div>
+      </template>
+
       <template data-variant-template="weight">
         <div class="admin-variant-row">
           <label>
             Weight (kg)
-            <input name="weight_kg" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1">
+            <input name="weight_kg" required type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1">
           </label>
           <label>
             Price (₦)
-            <input name="weight_price" type="number" min="0" step="1" placeholder="0">
+            <input name="weight_price" required type="number" min="0" step="1" placeholder="0">
           </label>
           <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove weight option">×</button>
         </div>
