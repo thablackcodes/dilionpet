@@ -2,10 +2,12 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -31,7 +33,7 @@ END`
 const productSelect = `
 	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
 	       p.weight_stock_kg,
-	       p.category, COALESCE(p.size,''), p.per_kg, ` + publicImageSQL + `,
+	       p.category, COALESCE(p.size,''), p.sizes, p.volume_ml, p.per_kg, ` + publicImageSQL + `,
 	       EXISTS (SELECT 1 FROM product_packs pp WHERE pp.product_id = p.id),
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
 	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
@@ -66,9 +68,15 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 		args = append(args, f.Category)
 		i++
 	}
-	if f.Search != "" {
-		where = append(where, fmt.Sprintf("p.name ILIKE $%d", i))
-		args = append(args, "%"+f.Search+"%")
+	// Match each word independently, so word order, punctuation, and extra
+	// whitespace do not hide products. Parameters never become LIKE wildcards.
+	terms := strings.FieldsFunc(strings.ToLower(f.Search), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	if len(terms) == 0 && strings.TrimSpace(f.Search) != "" {
+		terms = []string{strings.ToLower(strings.TrimSpace(f.Search))}
+	}
+	for _, term := range terms {
+		where = append(where, fmt.Sprintf("(strpos(lower(concat_ws(' ', p.name, p.description, replace(p.category::text, '_', ' '))), $%d) > 0 OR strpos(regexp_replace(lower(p.name), '[^[:alnum:]]', '', 'g'), $%d) > 0)", i, i))
+		args = append(args, term)
 		i++
 	}
 	if f.MinPrice != nil {
@@ -90,12 +98,20 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 		return nil, 0, err
 	}
 
+	// Prefer product names over description-only matches, especially in suggestions.
+	orderBy := "p.featured DESC, p.name ASC, p.id ASC"
+	if len(terms) > 0 {
+		needle := strings.Join(strings.Fields(strings.ToLower(f.Search)), " ")
+		args = append(args, needle)
+		orderBy = fmt.Sprintf("(lower(p.name) = $%d) DESC, (strpos(lower(p.name), $%d) > 0) DESC, ", i, i) + orderBy
+		i++
+	}
 	args = append(args, f.PerPage, page.Offset())
 	listQ := fmt.Sprintf(`%s
 		WHERE %s
-		ORDER BY p.featured DESC, p.name ASC
+		ORDER BY %s
 		LIMIT $%d OFFSET $%d
-	`, productSelect, clause, i, i+1)
+	`, productSelect, clause, orderBy, i, i+1)
 
 	rows, err := s.pool.Query(ctx, listQ, args...)
 	if err != nil {
@@ -294,14 +310,18 @@ type scannable interface {
 func scanProduct(row scannable) (*models.Product, error) {
 	var p models.Product
 	var status, category string
+	var sizes []byte
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
-		&category, &p.Size, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
+		&category, &p.Size, &sizes, &p.VolumeML, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
 		&p.MinWeightKg,
 		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
 	)
 	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(sizes, &p.Sizes); err != nil {
 		return nil, err
 	}
 	p.ProductStatus = models.ProductStatus(status)
@@ -350,6 +370,8 @@ type ProductInput struct {
 	Name          string
 	Description   string
 	Size          string
+	VolumeML      int
+	Sizes         []models.ProductSize
 	Price         float64
 	Quantity      int
 	WeightStockKg float64
@@ -410,6 +432,16 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 		}
 	}
 
+	if in.Sizes == nil {
+		in.Sizes = []models.ProductSize{}
+	}
+	sizes, err := json.Marshal(in.Sizes)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3 WHERE id = $1`, id, sizes, in.VolumeML); err != nil {
+		return nil, err
+	}
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
 		return nil, err
 	}
@@ -499,6 +531,16 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 		}
 	}
 
+	if in.Sizes == nil {
+		in.Sizes = []models.ProductSize{}
+	}
+	sizes, err := json.Marshal(in.Sizes)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3 WHERE id = $1`, id, sizes, in.VolumeML); err != nil {
+		return nil, err
+	}
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
 		return nil, err
 	}
@@ -782,9 +824,32 @@ func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int,
 }
 
 func normalizeProductInput(in *ProductInput) {
+	if in.Category != models.CategoryTickSpray {
+		in.VolumeML = 0
+	}
 	in.Size = strings.TrimSpace(in.Size)
-	if in.Category != models.CategoryCages {
+	if !in.Category.SupportsSizes() {
 		in.Size = ""
+		in.Sizes = nil
+	}
+	if !in.Category.SupportsWeights() {
+		in.Weights = nil
+		in.PerKg = false
+	}
+	if !in.Category.SupportsCans() {
+		in.Packs = nil
+	}
+	if len(in.Sizes) > 0 {
+		in.Size = ""
+		in.Quantity = 0
+		in.Price = in.Sizes[0].Price
+		for i := range in.Sizes {
+			in.Sizes[i].Label = strings.TrimSpace(in.Sizes[i].Label)
+			in.Quantity += in.Sizes[i].Quantity
+			if in.Sizes[i].Price < in.Price {
+				in.Price = in.Sizes[i].Price
+			}
+		}
 	}
 	if len(in.Weights) == 0 {
 		in.WeightStockKg = 0
@@ -824,11 +889,31 @@ func validateProductInput(in ProductInput) error {
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
 	}
-	if in.Category == models.CategoryCages && in.Size == "" {
-		return fmt.Errorf("cage size is required")
+	if in.Category == models.CategoryTickSpray && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
+		return fmt.Errorf("tick spray volume must be between 1 and 1,000,000 ml")
+	}
+	if in.Category.SupportsSizes() && in.Size == "" && len(in.Sizes) == 0 {
+		return fmt.Errorf("add at least one size")
 	}
 	if len([]rune(in.Size)) > 120 {
 		return fmt.Errorf("size must be 120 characters or fewer")
+	}
+	seenSizes := map[string]bool{}
+	for _, size := range in.Sizes {
+		key := strings.ToLower(size.Label)
+		if key == "" || len([]rune(size.Label)) > 120 {
+			return fmt.Errorf("each size needs a label of 1–120 characters")
+		}
+		if seenSizes[key] {
+			return fmt.Errorf("duplicate size")
+		}
+		seenSizes[key] = true
+		if size.Quantity < 0 || size.Quantity > 1000000 {
+			return fmt.Errorf("size stock must be between 0 and 1,000,000")
+		}
+		if math.IsNaN(size.Price) || math.IsInf(size.Price, 0) || size.Price < 0 || size.Price > 99999999.99 {
+			return fmt.Errorf("size price must be between 0 and 99,999,999.99")
+		}
 	}
 	seenCans := make(map[int]bool, len(in.Packs))
 	for _, p := range in.Packs {
