@@ -42,30 +42,31 @@ type Handlers struct {
 }
 
 type pageData struct {
-	Title        string
-	ActiveNav    string
-	CartCount    int
-	Cart         *models.Cart
-	Products     []models.Product
-	Product      *models.Product
-	Order        *models.Order
-	Filter       models.ProductFilter
-	Categories   []models.PetCategory
-	Total        int
-	TotalPages   int
-	FromItem     int
-	ToItem       int
-	Flash        string
-	Error        string
-	FormName     string
-	FormEmail    string
-	FormPhone    string
-	FormAddress  string
-	ClearCart    bool
-	Orders       []models.Order
-	Testimonials []models.Testimonial
-	Contact      models.ContactInfo
-	Year         int
+	Title           string
+	ActiveNav       string
+	CartCount       int
+	Cart            *models.Cart
+	Products        []models.Product
+	Product         *models.Product
+	Order           *models.Order
+	Filter          models.ProductFilter
+	Categories      []models.PetCategory
+	Total           int
+	TotalPages      int
+	FromItem        int
+	ToItem          int
+	Flash           string
+	Error           string
+	FormName        string
+	FormEmail       string
+	FormPhone       string
+	FormAddress     string
+	ClearCart       bool
+	Orders          []models.Order
+	Testimonials    []models.Testimonial
+	TransferAccount models.TransferAccount
+	Contact         models.ContactInfo
+	Year            int
 }
 
 func LoadTemplates(dir string) (*template.Template, error) {
@@ -264,6 +265,7 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, name string, d
 	data.Year = time.Now().Year()
 	data.Categories = models.AllCategories()
 	data.Contact = models.DefaultContact()
+	data.TransferAccount = models.DefaultTransferAccount()
 
 	tmpl := h.Tmpl
 	if h.Reload && h.TmplDir != "" {
@@ -394,6 +396,11 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 			selected = selected || weights[i].Selected
 		}
 		p.Weights = weights
+	}
+	selectedSize := false
+	for i := range p.Sizes {
+		p.Sizes[i].Selected = !selectedSize && p.Sizes[i].Quantity > 0
+		selectedSize = selectedSize || p.Sizes[i].Selected
 	}
 	my, err := h.Products.GetMyRating(r.Context(), id, middleware.GuestID(r))
 	if err != nil {
@@ -566,14 +573,8 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if h.OrdersLive != nil {
-		h.OrdersLive.Publish(orderNote{
-			Reference: order.Reference,
-			Name:      order.CustomerName,
-			Total:     order.TotalAmount,
-		})
-	}
-	http.Redirect(w, r, "/order/"+order.Reference, http.StatusSeeOther)
+
+	http.Redirect(w, r, "/order/"+order.Reference+"?payment=1", http.StatusSeeOther)
 }
 
 func (h *Handlers) OrderConfirm(w http.ResponseWriter, r *http.Request) {
@@ -583,11 +584,20 @@ func (h *Handlers) OrderConfirm(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	flash, message := "", ""
+	if order.PaymentReported && r.URL.Query().Get("submitted") == "1" {
+		flash = "Your payment claim has been sent. The store will verify your transfer before confirming payment."
+	}
+	if r.URL.Query().Get("report_error") == "1" {
+		message = "Could not submit your payment claim. Please try again."
+	}
 	h.render(w, r, "order.html", pageData{
-		Title:     "Order confirmed — DPK Petstore",
+		Title:     "Your order — DPK Petstore",
+		Flash:     flash,
+		Error:     message,
 		ActiveNav: "orders",
 		Order:     order,
-		ClearCart: true,
+		ClearCart: r.URL.Query().Get("payment") == "1",
 	})
 }
 
@@ -643,6 +653,9 @@ func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
 			FormEmail: email,
 		})
 		return
+	}
+	if h.Sessions != nil {
+		h.Sessions.Put(r.Context(), "recovered_order_email", strings.ToLower(email))
 	}
 	if len(found) == 1 {
 		http.Redirect(w, r, "/order/"+found[0].Reference, http.StatusSeeOther)
@@ -752,4 +765,31 @@ func defaultTestimonials() []models.Testimonial {
 		{Quote: "The Cedar Nest is the only bed he doesn't drag across the floor. We bought it at the Aladanla store.", Name: "Ibrahim Yusuf", Detail: "Biscuit · Mixed breed · Ede Road"},
 		{Quote: "Clicker kit made training feel calm instead of chaotic. Clear cues, happier dog, happier house.", Name: "Funke Adeyemi", Detail: "Nala · Shepherd mix · Mayfair"},
 	}
+}
+
+// ReportOrderPayment records an explicit customer action, never a verified payment.
+func (h *Handlers) ReportOrderPayment(w http.ResponseWriter, r *http.Request) {
+	order, err := h.Orders.GetByKey(r.Context(), chi.URLParam(r, "id"))
+	if err != nil || order == nil {
+		http.NotFound(w, r)
+		return
+	}
+	recoveredEmail := ""
+	if h.Sessions != nil {
+		recoveredEmail = h.Sessions.GetString(r.Context(), "recovered_order_email")
+	}
+	if order.SessionID != middleware.GuestID(r) && (recoveredEmail == "" || !strings.EqualFold(recoveredEmail, order.CustomerEmail)) {
+		http.Error(w, "Find this order using your checkout email before submitting payment.", http.StatusForbidden)
+		return
+	}
+	submitted, err := h.Orders.ReportPayment(r.Context(), order.ID)
+	if err != nil {
+		h.Logger.Error("report order payment", "err", err)
+		http.Redirect(w, r, "/order/"+order.Reference+"?report_error=1", http.StatusSeeOther)
+		return
+	}
+	if submitted && h.OrdersLive != nil {
+		h.OrdersLive.Publish(orderNote{Reference: order.Reference, Name: order.CustomerName, Total: order.TotalAmount})
+	}
+	http.Redirect(w, r, "/order/"+order.Reference+"?submitted=1", http.StatusSeeOther)
 }
