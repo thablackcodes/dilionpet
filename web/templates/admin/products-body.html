@@ -3,7 +3,7 @@
 {{if .Filter.Category}}<p class="muted">Showing matches within {{range .Categories}}{{if eq $.Filter.Category (printf "%s" .)}}{{categoryLabel .}}{{end}}{{end}}. <a href="/admin/products?q={{urlquery .Filter.Search}}">Search all categories</a></p>{{end}}
 <div class="admin-card-list">
   {{range .Products}}
-  <article class="admin-mobile-card {{if and (eq .ProductStatus "AVAILABLE") (or (and .HasWeights (le .WeightStockKg 5)) (and (not .HasWeights) (le .Quantity 5)))}}is-low{{end}}">
+  <article class="admin-mobile-card {{if and (eq .ProductStatus "AVAILABLE") (or (and .HasWeights (le .WeightStockKg 5.0)) (and (not .HasWeights) (le .Quantity 5)))}}is-low{{end}}">
     <div class="admin-mobile-card-media">
       {{if .ImageURL}}<img src="{{.ImageURL}}" alt="">{{end}}
     </div>
@@ -31,7 +31,7 @@
     </thead>
     <tbody>
       {{range .Products}}
-      <tr class="{{if and (eq .ProductStatus "AVAILABLE") (or (and .HasWeights (le .WeightStockKg 5)) (and (not .HasWeights) (le .Quantity 5)))}}is-low{{end}}">
+      <tr class="{{if and (eq .ProductStatus "AVAILABLE") (or (and .HasWeights (le .WeightStockKg 5.0)) (and (not .HasWeights) (le .Quantity 5)))}}is-low{{end}}">
         <td class="thumb">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="48" height="48">{{end}}</td>
         <td>
           <strong>{{.Name}}</strong>
