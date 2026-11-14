@@ -1,0 +1,1 @@
+ALTER TABLE products ADD COLUMN IF NOT EXISTS volume_ml INT NOT NULL DEFAULT 0 CHECK (volume_ml >= 0);
