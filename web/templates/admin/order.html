@@ -44,7 +44,7 @@
           {{if and .Product .Product.ImageURL}}
           <img src="{{.Product.ImageURL}}" alt="" width="40" height="40">
           {{end}}
-          {{if .WeightKg}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{printf "%g" .WeightKg}} kg pack)</span>{{else if .PackCans}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{.PackCans}}-can pack)</span>{{else}}{{.Quantity}}{{if and .Product .Product.PerKg}} kg{{else}}×{{end}} {{if .Product}}{{.Product.Name}}{{else}}item{{end}}{{end}}
+          {{if .CageSize}}{{.Quantity}} × {{.Product.Name}} ({{.CageSize}}){{else if .WeightKg}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{printf "%g" .WeightKg}} kg pack)</span>{{else if .PackCans}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{.PackCans}}-can pack)</span>{{else}}{{.Quantity}}{{if and .Product .Product.PerKg}} kg{{else}}×{{end}} {{if .Product}}{{.Product.Name}}{{else}}item{{end}}{{end}}
         </span>
         <span>{{money .TotalPrice}}</span>
       </li>
@@ -75,6 +75,8 @@
 
   <section class="admin-card">
     <h2>Payment</h2>
+    {{if .PaymentReported}}<p class="muted">Customer tapped “I have paid”. This is a payment claim, not confirmation from the bank.</p>{{end}}
+    <p class="muted">Bank transfer: check the receipt against the money received in Moniepoint before marking this order as paid.</p>
     <p class="muted">Current: <strong>{{payLabel .PaymentStatus}}</strong></p>
     <form method="post" action="/admin/orders/{{.Reference}}/payment" class="admin-inline-form">
       <select name="payment">
