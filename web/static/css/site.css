@@ -3472,3 +3472,88 @@ a:hover { color: #555; }
   .tips-cta { grid-template-columns: 1fr; }
   .tips-cta .btn { justify-self: start; }
 }
+
+/* Manual bank transfer checkout and responsive payment sheet. */
+.transfer-sheet [hidden] { display: none !important; }
+.checkout-payment-method, .transfer-note {
+  padding: 1rem;
+  border: 1px solid #cad9ee;
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+}
+.checkout-payment-method p, .transfer-note p { margin: .4rem 0 0; }
+.checkout-payment-method .eyebrow { margin: 0 0 .35rem; }
+.transfer-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  margin: 1.5rem 0;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  border: 1px solid #cad9ee;
+  border-radius: var(--radius);
+  background: #f3f7fd;
+}
+.transfer-prompt > div { flex: 1 1 20rem; }
+.transfer-prompt h2, .transfer-sheet h2 { margin: .25rem 0 .75rem; }
+.transfer-prompt p:last-child { margin-bottom: 0; }
+.transfer-sheet {
+  position: relative;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.transfer-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100vh - 3rem);
+  max-height: calc(100dvh - 3rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--ink);
+  box-shadow: 0 24px 80px #12243b40;
+  overscroll-behavior: contain;
+}
+.transfer-dialog::backdrop { background: #14233899; }
+.transfer-dialog[open] { animation: transfer-appear .22s ease-out; }
+.has-transfer-dialog { overflow: hidden; }
+.transfer-close {
+  position: absolute;
+  top: .75rem;
+  right: .75rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+.transfer-sheet > .eyebrow { padding-right: 2.5rem; }
+.transfer-amount { margin: .5rem 0; color: var(--brand); font-size: clamp(1.8rem, 6vw, 2.5rem); font-weight: 600; }
+.transfer-details { margin: 1.25rem 0 0; }
+.transfer-details > div { padding: .85rem 0; border-bottom: 1px solid var(--line); }
+.transfer-details dt { font-size: .85rem; color: #626262; }
+.transfer-details dd { margin: .25rem 0 0; }
+.transfer-copy-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.transfer-copy-row .btn { min-height: 2.75rem; padding: .45rem .85rem; }
+.transfer-account-number { font-size: 1.65rem; letter-spacing: .08em; user-select: all; }
+.transfer-copy-status { min-height: 1.5em; font-size: .85rem; color: var(--brand); }
+.transfer-receipt { display: flex; margin-top: 1.25rem; text-align: center; }
+.transfer-help { font-size: .85rem; margin-bottom: 0; }
+.transfer-confirmed { padding: 1rem; border-radius: var(--radius-sm); background: #edf8f0; color: #225d36; }
+.order-list-payment { font-size: .8rem; color: #626262; }
+@keyframes transfer-appear { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) {
+  .transfer-dialog { width: 100%; max-width: 100%; margin: auto 0 0; max-height: 92vh; max-height: 92dvh; border-radius: 1.25rem 1.25rem 0 0; }
+  .transfer-dialog .transfer-sheet { border-radius: 1.25rem 1.25rem 0 0; padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+  .transfer-prompt > .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .transfer-dialog[open] { animation: none; } }
+
+.transfer-submit .btn { width: 100%; }
