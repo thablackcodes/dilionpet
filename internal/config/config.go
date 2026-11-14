@@ -2,14 +2,26 @@ package config
 
 import (
 	"fmt"
-	"os"
-	"strconv"
+	"log"
 	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/kelseyhightower/envconfig"
 	"golang.org/x/crypto/bcrypt"
 )
+
+type ConfigStruct struct {
+	Port          string `envconfig:"PORT" default:"8080"`
+	DatabaseURL   string `envconfig:"DATABASE_URL" required:"true"`
+	SessionSecret string `envconfig:"SESSION_SECRET" required:"true"`
+	CartTTLDays   int    `envconfig:"CART_TTL_DAYS" default:"7"`
+	CookieSecure  bool   `envconfig:"COOKIE_SECURE"`
+	Env           string `envconfig:"ENV" default:"development"`
+	AppEnv        string `envconfig:"APP_ENV"`
+	AdminEmail    string `envconfig:"ADMIN_EMAIL" required:"true"`
+	AdminPassword string `envconfig:"ADMIN_PASSWORD" required:"true"`
+}
 
 type Config struct {
 	Port              string
@@ -24,61 +36,37 @@ type Config struct {
 }
 
 func Load() (*Config, error) {
-	_ = godotenv.Load()
-
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		return nil, fmt.Errorf("DATABASE_URL is required")
+	if err := godotenv.Load(); err != nil {
+		log.Printf("no .env file found, relying on environment variables")
 	}
 
-	secret := os.Getenv("SESSION_SECRET")
-	if secret == "" {
-		secret = "dilionpet-dev-session-secret-change-me"
+	var values ConfigStruct
+	if err := envconfig.Process("", &values); err != nil {
+		return nil, fmt.Errorf("process config: %w", err)
+	}
+	// APP_ENV is retained as an alias for existing Docker and hosting settings.
+	if strings.TrimSpace(values.AppEnv) != "" {
+		values.Env = values.AppEnv
+	}
+	if values.CartTTLDays <= 0 {
+		values.CartTTLDays = 7
 	}
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
-
-	cartDays := 7
-	if v := os.Getenv("CART_TTL_DAYS"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			cartDays = n
-		}
-	}
-
-	env := os.Getenv("APP_ENV")
-	if env == "" {
-		env = "development"
-	}
-
-	secure := os.Getenv("COOKIE_SECURE") == "true" || env == "production"
-
-	adminEmail := strings.TrimSpace(strings.ToLower(os.Getenv("ADMIN_EMAIL")))
-	if adminEmail == "" {
-		adminEmail = "dillonpetkennelandstore@gmail.com"
-	}
-
-	adminPass := os.Getenv("ADMIN_PASSWORD")
-	if adminPass == "" {
-		adminPass = "Dilionpet2026"
-	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte(adminPass), bcrypt.DefaultCost)
+	adminPasswordHash, err := bcrypt.GenerateFromPassword([]byte(values.AdminPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("hash admin password: %w", err)
 	}
+	log.Printf("configuration loaded")
 
 	return &Config{
-		Port:              port,
-		DatabaseURL:       dbURL,
-		SessionSecret:     secret,
-		CartTTL:           time.Duration(cartDays) * 24 * time.Hour,
-		CookieSecure:      secure,
-		Env:               env,
-		AdminEmail:        adminEmail,
-		AdminPasswordHash: hash,
+		Port:              values.Port,
+		DatabaseURL:       values.DatabaseURL,
+		SessionSecret:     values.SessionSecret,
+		CartTTL:           time.Duration(values.CartTTLDays) * 24 * time.Hour,
+		CookieSecure:      values.CookieSecure || strings.EqualFold(values.Env, "production"),
+		Env:               values.Env,
+		AdminEmail:        strings.TrimSpace(strings.ToLower(values.AdminEmail)),
+		AdminPasswordHash: adminPasswordHash,
 		AdminEnabled:      true,
 	}, nil
 }
