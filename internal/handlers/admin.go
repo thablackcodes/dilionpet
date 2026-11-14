@@ -451,7 +451,7 @@ func (h *Handlers) AdminOrders(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) AdminOrderDetail(w http.ResponseWriter, r *http.Request) {
 	ref := chi.URLParam(r, "ref")
 	o, err := h.Orders.GetByKey(r.Context(), ref)
-	if err != nil || o == nil {
+	if err != nil || o == nil || o.Status == models.OrderAwaitingPayment {
 		http.NotFound(w, r)
 		return
 	}
@@ -511,14 +511,8 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			return services.ProductInput{}, "bad form"
 		}
 	}
-	price, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("price")), 64)
-	if err != nil {
-		return services.ProductInput{}, "price must be a number"
-	}
-	qtyValue, err := strconv.ParseFloat(strings.TrimSpace(r.FormValue("quantity")), 64)
-	if err != nil {
-		return services.ProductInput{}, "quantity must be a number"
-	}
+	price, priceErr := strconv.ParseFloat(strings.TrimSpace(r.FormValue("price")), 64)
+	qtyValue, qtyErr := strconv.ParseFloat(strings.TrimSpace(r.FormValue("quantity")), 64)
 
 	// Kept existing photos come in as hidden fields; new ones as files.
 	var images []services.ProductImageInput
@@ -572,7 +566,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 
 	var weights []services.ProductWeightInput
-	if !cannedCategory {
+	if category.SupportsWeights() {
 		kgs := r.Form["weight_kg"]
 		kgPrices := r.Form["weight_price"]
 		for i, rawKg := range kgs {
@@ -598,6 +592,59 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			weights = append(weights, services.ProductWeightInput{Kg: kg, Price: price})
 		}
 	}
+	volumeML := 0
+	if category == models.CategoryTickSpray {
+		value, err := strconv.Atoi(strings.TrimSpace(r.FormValue("volume_ml")))
+		if err != nil || value <= 0 || value > 1000000 {
+			return services.ProductInput{}, "tick spray volume must be a whole number between 1 and 1,000,000 ml"
+		}
+		volumeML = value
+	}
+	var sizes []models.ProductSize
+	if category.SupportsSizes() {
+		labels, prices, stocks := r.Form["size_label"], r.Form["size_price"], r.Form["size_quantity"]
+		for i, label := range labels {
+			if i >= len(prices) || i >= len(stocks) {
+				return services.ProductInput{}, "each size needs a price and stock"
+			}
+			label = strings.TrimSpace(label)
+			if label == "" && strings.TrimSpace(prices[i]) == "" && strings.TrimSpace(stocks[i]) == "" {
+				continue
+			}
+			price, err := strconv.ParseFloat(prices[i], 64)
+			if err != nil {
+				return services.ProductInput{}, "each size needs a valid price"
+			}
+			stock, err := strconv.Atoi(stocks[i])
+			if err != nil {
+				return services.ProductInput{}, "each size needs whole-number stock"
+			}
+			sizes = append(sizes, models.ProductSize{Label: label, Price: price, Quantity: stock})
+		}
+	}
+	// Weight and dimension options own their prices; the base fields are hidden.
+	if len(weights) > 0 {
+		price = weights[0].Price
+		for _, weight := range weights[1:] {
+			if weight.Price < price {
+				price = weight.Price
+			}
+		}
+	} else if len(sizes) > 0 {
+		price = sizes[0].Price
+		qtyValue = 0
+		for _, size := range sizes {
+			if size.Price < price {
+				price = size.Price
+			}
+			qtyValue += float64(size.Quantity)
+		}
+	} else if priceErr != nil {
+		return services.ProductInput{}, "price must be a number"
+	}
+	if len(sizes) == 0 && qtyErr != nil {
+		return services.ProductInput{}, "quantity must be a number"
+	}
 	qty := 0
 	weightStockKg := 0.0
 	if len(weights) > 0 {
@@ -616,7 +663,8 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	in := services.ProductInput{
 		Name:          strings.TrimSpace(r.FormValue("name")),
 		Description:   strings.TrimSpace(r.FormValue("description")),
-		Size:          strings.TrimSpace(r.FormValue("size")),
+		Sizes:         sizes,
+		VolumeML:      volumeML,
 		Price:         price,
 		Quantity:      qty,
 		WeightStockKg: weightStockKg,
@@ -639,6 +687,8 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Name:          in.Name,
 		Description:   in.Description,
 		Size:          in.Size,
+		Sizes:         in.Sizes,
+		VolumeML:      in.VolumeML,
 		Price:         in.Price,
 		Quantity:      in.Quantity,
 		WeightStockKg: in.WeightStockKg,
