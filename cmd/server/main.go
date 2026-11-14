@@ -141,6 +141,7 @@ func main() {
 	r.Get("/orders", h.OrdersPage)
 	r.Post("/orders/lookup", h.OrderLookup)
 	r.Get("/order/{id}", h.OrderConfirm)
+	r.Post("/order/{id}/payment", h.ReportOrderPayment)
 
 	r.Route("/admin", func(ar chi.Router) {
 		ar.Use(handlers.WithAdminConfig(cfg))
