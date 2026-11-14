@@ -32,7 +32,8 @@
         </div>
         <div class="order-list-side">
           <strong>{{money .TotalAmount}}</strong>
-          <span class="order-status">{{.Status}}</span>
+          <span class="order-status">{{orderLabel .Status}}</span>
+          <span class="order-list-payment">{{payLabel .PaymentStatus}}{{if eq (printf "%s" .PaymentStatus) "UNPAID"}} · View payment details{{end}}</span>
         </div>
       </a>
       {{end}}
