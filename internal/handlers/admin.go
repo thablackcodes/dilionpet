@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"math"
@@ -106,10 +107,17 @@ func (h *Handlers) adminRender(w http.ResponseWriter, r *http.Request, name stri
 		}
 		tmpl = fresh
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := tmpl.ExecuteTemplate(w, name, data); err != nil {
+	// Render fully before sending headers, so failures cannot masquerade as
+	// successful searches with missing product rows.
+	var rendered bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&rendered, name, data); err != nil {
 		h.Logger.Error("admin template", "name", name, "err", err)
-		http.Error(w, "template error", http.StatusInternalServerError)
+		http.Error(w, "Could not load this admin page. Please try again.", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := w.Write(rendered.Bytes()); err != nil {
+		h.Logger.Error("admin response", "err", err)
 	}
 }
 
