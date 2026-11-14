@@ -3,32 +3,27 @@
 {{template "admin-nav" .}}
 <main class="admin-main">
   <div class="admin-row-head">
-    <h1>Products <span class="muted">({{.Total}})</span></h1>
+    <h1>Products <span class="muted">(<span id="admin-products-total">{{.Total}}</span>)</span></h1>
     <a class="admin-btn" href="/admin/products/new">Add product</a>
   </div>
   {{if .Flash}}<p class="admin-flash" role="status">{{.Flash}}</p>{{end}}
 
-  <form class="admin-filters" method="get" action="/admin/products"
-        hx-get="/admin/products"
-        hx-trigger="input changed delay:300ms from:find input[name='q'], search from:find input[name='q'], change from:find select, submit"
-        hx-target="#admin-products-body"
-        hx-swap="innerHTML"
-        hx-push-url="true"
-        hx-sync="this:replace"
-        hx-indicator="#admin-products-loading">
-    <input type="search" name="q" value="{{.Filter.Search}}" placeholder="Search name…" autocomplete="off">
+  <form class="admin-filters" method="get" action="/admin/products" data-product-search-form>
+    <input type="search" name="q" value="{{.Filter.Search}}" placeholder="Search name, description or category…" aria-label="Search products" autocomplete="off">
     <select name="category">
       <option value="">All categories</option>
       {{range .Categories}}
       <option value="{{.}}" {{if eq $.Filter.Category (printf "%s" .)}}selected{{end}}>{{categoryLabel .}}</option>
       {{end}}
     </select>
-    <button type="submit" class="admin-btn admin-btn-ghost">Filter</button>
+    <button type="submit" class="admin-btn admin-btn-ghost">Search</button>
+    <a class="admin-btn admin-btn-ghost" href="/admin/products">Clear filters</a>
   </form>
 
-  <div id="admin-products-loading" class="admin-inline-loading htmx-indicator" aria-hidden="true">Searching…</div>
+  <div id="admin-products-loading" class="admin-inline-loading" role="status" hidden>Searching…</div>
 
-  <div id="admin-products-body">
+  <p id="admin-products-search-error" class="admin-error" role="alert" hidden></p>
+  <div id="admin-products-body" aria-live="polite">
     {{template "admin-products-body.html" .}}
   </div>
 </main>
