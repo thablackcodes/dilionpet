@@ -1128,3 +1128,12 @@ button.linkish {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep category-specific controls hidden even when their layout uses grid/flex. */
+[hidden] { display: none !important; }
+.admin-size-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
+@media (max-width: 600px) {
+ .admin-size-row { grid-template-columns: minmax(0, 1fr) auto; }
+ .admin-size-row > label { grid-column: 1; }
+ .admin-size-row > button { grid-column: 2; grid-row: 1; }
+}
