@@ -6,30 +6,51 @@
   <header class="page-banner">
     <div class="page-banner-inner">
       <p class="brand-mark">DPK Petstore</p>
-      <h1>Order received</h1>
+      <h1>{{if eq (printf "%s" .Order.Status) "AWAITING_PAYMENT"}}Complete your payment{{else}}Order received{{end}}</h1>
       <p class="lede">Thanks {{.Order.CustomerName}}. Save your reference below — quote it if you WhatsApp or email us.</p>
     </div>
   </header>
 
   <div class="page">
+    {{if .Error}}<p class="banner-err" role="alert">{{.Error}}</p>{{end}}
+    {{if .Flash}}<p class="transfer-confirmed" role="status">{{.Flash}}</p>{{end}}
     {{with .Order}}
     <section class="order-card">
       <p class="eyebrow">Order reference</p>
       <p class="order-ref">{{.Reference}}</p>
-      <p>Status: {{.Status}} · Payment: {{.PaymentStatus}}</p>
+      <p>Status: {{orderLabel .Status}} · Payment: {{payLabel .PaymentStatus}}</p>
       <p class="order-when">{{fmtTime .PlacedAt}}</p>
       <p>{{.CustomerEmail}} · {{.CustomerPhone}}</p>
       <p>{{.DeliveryAddress}}</p>
       <ul class="order-items">
         {{range .Items}}
         <li>
-          <span>{{if .WeightKg}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{printf "%g" .WeightKg}} kg pack)</span>{{else if .PackCans}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.PackCans}}-can pack)</span>{{else}}{{.Quantity}}{{if .Product.PerKg}} kg{{else}}×{{end}} {{.Product.Name}}{{end}}</span>
+          <span>{{if .CageSize}}{{.Quantity}} × {{.Product.Name}} ({{.CageSize}}){{else if .WeightKg}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{printf "%g" .WeightKg}} kg pack)</span>{{else if .PackCans}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.PackCans}}-can pack)</span>{{else}}{{.Quantity}}{{if .Product.PerKg}} kg{{else}}×{{end}} {{.Product.Name}}{{end}}</span>
           <span>{{money .TotalPrice}}</span>
         </li>
         {{end}}
       </ul>
       <p class="total">Total <strong>{{money .TotalAmount}}</strong></p>
     </section>
+    {{end}}
+
+    {{if eq (printf "%s" .Order.PaymentStatus) "UNPAID"}}
+    <section class="transfer-prompt">
+      <div>
+        <p class="eyebrow">Next step</p>
+        {{if eq (printf "%s" .Order.Status) "AWAITING_PAYMENT"}}
+        <h2>Pay, then submit your order</h2>
+        <p>Transfer {{money .Order.TotalAmount}} using <strong>{{.Order.Reference}}</strong> as the payment reference, then tap “I have paid” below. Your order hasn’t been sent to the store yet.</p>
+        {{else}}
+        <h2>Awaiting payment verification</h2>
+        <p>Your order has been sent to the store. We’ll confirm payment after checking your transfer. Please don’t pay again while waiting.</p>
+        {{end}}
+      </div>
+      <a class="btn btn-primary" href="#bank-transfer-details" data-open-transfer>View payment details</a>
+    </section>
+    {{template "bank-transfer-sheet" .}}
+    {{else if eq (printf "%s" .Order.PaymentStatus) "PAID"}}
+    <p class="transfer-confirmed" role="status">Payment confirmed. Thank you!</p>
     {{end}}
 
     <p class="section-cta">
