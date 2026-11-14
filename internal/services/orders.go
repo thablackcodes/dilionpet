@@ -45,6 +45,7 @@ type CheckoutInput struct {
 
 type CheckoutItem struct {
 	ProductID string  `json:"id"`
+	Size      string  `json:"size"`
 	Quantity  int     `json:"qty"`
 	Cans      int     `json:"cans"`   // 0 = single unit; >0 = cans per pack
 	Weight    float64 `json:"weight"` // 0 = single unit; >0 = kg per option
@@ -63,6 +64,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		qty        int
 		stockUnits float64 // stock consumed per ordered unit (1, pack size or kg)
 		packCans   int     // 0 for a single unit, N for an N-can pack
+		cageSize   string
 		weightKg   float64 // 0 for a single unit, N for an N-kg option
 		unitPrice  float64
 		total      float64
@@ -77,17 +79,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		if item.Cans < 0 || item.Weight < 0 || (item.Cans > 0 && item.Weight > 0) {
 			return nil, ErrInvalidVariant
 		}
-		row := s.pool.QueryRow(ctx, `
-			SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
-		       p.weight_stock_kg,
-			       p.category, p.per_kg, `+publicImageSQL+`,
-		       FALSE,
-		       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
-		       COALESCE((SELECT MIN(pw.kg) FROM product_weights pw WHERE pw.product_id = p.id), 0),
-			       p.featured, p.created_at,
-			       0::float8, 0::int
-			FROM products p WHERE p.id = $1
-		`, item.ProductID)
+		row := s.pool.QueryRow(ctx, productSelect+` WHERE p.id = $1`, item.ProductID)
 		p, err := scanProduct(row)
 		if err == pgx.ErrNoRows {
 			return nil, ErrProductMissing
@@ -99,7 +91,26 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			return nil, ErrInvalidVariant
 		}
 
+		if (item.Size != "" && (item.Cans > 0 || item.Weight > 0)) || (len(p.Sizes) > 0 && item.Size == "") {
+			return nil, ErrInvalidVariant
+		}
 		unitPrice := p.Price
+		if item.Size != "" {
+			found := false
+			for _, size := range p.Sizes {
+				if size.Label == item.Size {
+					found = true
+					unitPrice = size.Price
+					if size.Quantity < item.Quantity {
+						return nil, ErrOutOfStock
+					}
+					break
+				}
+			}
+			if !found {
+				return nil, ErrInvalidVariant
+			}
+		}
 		stockUnits := 1.0
 		if item.Cans > 0 {
 			err := s.pool.QueryRow(ctx,
@@ -141,7 +152,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		}
 		lineTotal := float64(item.Quantity) * unitPrice
 		serverTotal += lineTotal
-		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: item.Weight, unitPrice: unitPrice, total: lineTotal})
+		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: item.Weight, cageSize: item.Size, unitPrice: unitPrice, total: lineTotal})
 	}
 
 	if math.Abs(serverTotal-in.ClientTotal) > 1 {
@@ -163,7 +174,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO orders (id, reference, session_id, customer_name, customer_email, customer_phone, delivery_address, total_amount, status, payment_status, placed_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING','UNPAID',$9)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'AWAITING_PAYMENT','UNPAID',$9)
 	`, orderID, ref, sessionID, in.Name, in.Email, in.Phone, in.Address, serverTotal, now)
 	if err != nil {
 		return nil, fmt.Errorf("create order: %w", err)
@@ -172,14 +183,30 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	orderItems := make([]models.OrderItem, 0, len(lines))
 	for _, ln := range lines {
 		_, err = tx.Exec(ctx, `
-			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, price_per_item, total_price)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)
-		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.unitPrice, ln.total)
+			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, price_per_item, total_price, cage_size)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.unitPrice, ln.total, ln.cageSize)
 		if err != nil {
 			return nil, err
 		}
 		var affected int64
-		if ln.weightKg > 0 {
+		if ln.cageSize != "" {
+			tag, updateErr := tx.Exec(ctx, `
+				UPDATE products p SET quantity = quantity - $2,
+				    sizes = jsonb_set(p.sizes,
+				        ARRAY[(SELECT (ordinality - 1)::text
+				               FROM jsonb_array_elements(p.sizes) WITH ORDINALITY AS entry(value, ordinality)
+				               WHERE value->>'label' = $3), 'quantity'],
+				        to_jsonb((SELECT (value->>'quantity')::int - $2
+				                  FROM jsonb_array_elements(p.sizes) AS entry(value)
+				                  WHERE value->>'label' = $3)))
+				WHERE p.id = $1 AND p.product_status = 'AVAILABLE'
+				  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.sizes) AS entry(value)
+				              WHERE value->>'label' = $3 AND (value->>'quantity')::int >= $2)
+			 `, ln.product.ID, ln.qty, ln.cageSize)
+			err = updateErr
+			affected = tag.RowsAffected()
+		} else if ln.weightKg > 0 {
 			stockUsedKg := weightStockNeeded(ln.qty, ln.weightKg)
 			tag, updateErr := tx.Exec(ctx, `
 				UPDATE products SET weight_stock_kg = weight_stock_kg - $2,
@@ -209,6 +236,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			ProductID:    ln.product.ID,
 			Quantity:     ln.qty,
 			PackCans:     ln.packCans,
+			CageSize:     ln.cageSize,
 			WeightKg:     ln.weightKg,
 			PricePerItem: ln.unitPrice,
 			TotalPrice:   ln.total,
@@ -229,7 +257,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		CustomerPhone:   in.Phone,
 		DeliveryAddress: in.Address,
 		TotalAmount:     serverTotal,
-		Status:          models.OrderPending,
+		Status:          models.OrderAwaitingPayment,
 		PaymentStatus:   models.PaymentUnpaid,
 		PlacedAt:        now,
 		Items:           orderItems,
@@ -242,7 +270,7 @@ func weightStockNeeded(quantity int, kgPerUnit float64) float64 {
 
 const orderSelect = `
 	SELECT id, reference, COALESCE(session_id,''), customer_name, customer_email, customer_phone,
-	       delivery_address, total_amount, status, payment_status, placed_at
+	       delivery_address, total_amount, status, payment_status, placed_at, (payment_reported_at IS NOT NULL)
 	FROM orders
 `
 
@@ -251,7 +279,7 @@ func scanOrderHeader(row interface{ Scan(dest ...any) error }) (*models.Order, e
 	var status, pay string
 	err := row.Scan(
 		&o.ID, &o.Reference, &o.SessionID, &o.CustomerName, &o.CustomerEmail, &o.CustomerPhone,
-		&o.DeliveryAddress, &o.TotalAmount, &status, &pay, &o.PlacedAt,
+		&o.DeliveryAddress, &o.TotalAmount, &status, &pay, &o.PlacedAt, &o.PaymentReported,
 	)
 	if err != nil {
 		return nil, err
@@ -371,7 +399,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.price_per_item, oi.total_price,
+		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.price_per_item, oi.total_price, oi.cage_size,
 		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
@@ -386,7 +414,7 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var item models.OrderItem
 		var name, img string
 		var perKg bool
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.PricePerItem, &item.TotalPrice, &name, &perKg, &img); err != nil {
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &name, &perKg, &img); err != nil {
 			return nil, err
 		}
 		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}
@@ -406,7 +434,7 @@ type AdminOrderFilter struct {
 func (s *OrderService) AdminList(ctx context.Context, f AdminOrderFilter) ([]models.Order, int, error) {
 	page := pagination.Normalize(f.Page, f.PerPage, 25, 0)
 	f.Page, f.PerPage = page.Number, page.Limit
-	where := []string{"1=1"}
+	where := []string{"status <> 'AWAITING_PAYMENT'"}
 	args := []any{}
 	i := 1
 	if f.Status != "" {
@@ -457,7 +485,10 @@ func (s *OrderService) UpdateStatus(ctx context.Context, key string, status mode
 	if err != nil || o == nil {
 		return o, err
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE orders SET status = $2 WHERE id = $1`, o.ID, string(status))
+	if o.Status == models.OrderAwaitingPayment {
+		return nil, fmt.Errorf("customer has not submitted this order yet")
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE orders SET status = $2 WHERE id = $1 AND status <> 'AWAITING_PAYMENT'`, o.ID, string(status))
 	if err != nil {
 		return nil, err
 	}
@@ -475,7 +506,10 @@ func (s *OrderService) UpdatePayment(ctx context.Context, key string, pay models
 	if err != nil || o == nil {
 		return o, err
 	}
-	_, err = s.pool.Exec(ctx, `UPDATE orders SET payment_status = $2 WHERE id = $1`, o.ID, string(pay))
+	if o.Status == models.OrderAwaitingPayment {
+		return nil, fmt.Errorf("customer has not submitted this order yet")
+	}
+	_, err = s.pool.Exec(ctx, `UPDATE orders SET payment_status = $2 WHERE id = $1 AND status <> 'AWAITING_PAYMENT'`, o.ID, string(pay))
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +525,7 @@ func (s *OrderService) CountByStatus(ctx context.Context, status models.OrderSta
 
 func (s *OrderService) CountByPayment(ctx context.Context, pay models.PaymentStatus) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE payment_status = $1`, string(pay)).Scan(&n)
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE payment_status = $1 AND status <> 'AWAITING_PAYMENT'`, string(pay)).Scan(&n)
 	return n, err
 }
 
@@ -511,7 +545,7 @@ func (s *OrderService) OrdersLastDays(ctx context.Context, days int) ([]DayCount
 			CURRENT_DATE,
 			interval '1 day'
 		) AS d
-		LEFT JOIN orders o ON (o.placed_at AT TIME ZONE 'Africa/Lagos')::date = d::date
+		LEFT JOIN orders o ON (o.placed_at AT TIME ZONE 'Africa/Lagos')::date = d::date AND o.status <> 'AWAITING_PAYMENT'
 		GROUP BY d
 		ORDER BY d
 	`, days)
@@ -544,6 +578,7 @@ func (s *OrderService) Recent(ctx context.Context, limit int) ([]models.Order, e
 		limit = 10
 	}
 	rows, err := s.pool.Query(ctx, orderSelect+`
+ WHERE status <> 'AWAITING_PAYMENT'
 		ORDER BY placed_at DESC
 		LIMIT $1
 	`, limit)
@@ -552,4 +587,18 @@ func (s *OrderService) Recent(ctx context.Context, limit int) ([]models.Order, e
 	}
 	defer rows.Close()
 	return s.scanOrderList(ctx, rows)
+}
+
+// ReportPayment submits a customer's transfer claim for admin review. The
+// conditional update ensures repeat clicks do not submit or notify twice.
+func (s *OrderService) ReportPayment(ctx context.Context, orderID string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+ UPDATE orders SET status = 'PENDING', payment_reported_at = NOW(), placed_at = NOW()
+ WHERE id = $1 AND status = 'AWAITING_PAYMENT' AND payment_status = 'UNPAID'
+ AND payment_reported_at IS NULL
+ `, orderID)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
 }
