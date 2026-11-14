@@ -17,7 +17,7 @@ Open http://localhost:8080
 
 ## Deploy
 
-`docker-compose.yml` is the production stack: Postgres, the app, a backup job, and a restarter. Put it behind HTTPS. `APP_ENV=production` turns on secure cookies, so a plain `http://` login will not stick.
+`docker-compose.yml` is the production stack: Postgres, the app, a backup job, and a restarter. Put it behind HTTPS. `APP_ENV=production` (or `ENV=production`) turns on secure cookies, so a plain `http://` login will not stick.
 
 Set these in `.env` on the server (see `.env.example`). The database password must be URL-safe (no `@`, `:`, `/`, or `#`).
 
@@ -48,7 +48,7 @@ docker compose exec app tar -xzf /tmp/uploads.tar.gz -C /app/web/static/img/uplo
 
 If you already have `DATABASE_URL` in `.env` (e.g. Render), `make run` / `go run ./cmd/server` uses that. Remote hosts get `sslmode=require` automatically when missing.
 
-Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `APP_ENV`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `ENV` (`APP_ENV` is also supported), `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 
 ## Admin
 
