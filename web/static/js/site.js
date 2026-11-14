@@ -1,4 +1,63 @@
 (() => {
+  const transferSheet = document.querySelector("[data-transfer-sheet]");
+  if (transferSheet) {
+    const status = transferSheet.querySelector("[data-transfer-copy-status]");
+    transferSheet.querySelectorAll("[data-copy-transfer]").forEach((button) => {
+      button.hidden = false;
+      button.addEventListener("click", async () => {
+        const value = button.dataset.copyTransfer;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(value);
+          } else {
+            const field = document.createElement("textarea");
+            field.value = value;
+            field.setAttribute("readonly", "");
+            field.style.cssText = "position:fixed;opacity:0";
+            transferSheet.appendChild(field);
+            field.select();
+            const copied = document.execCommand("copy");
+            field.remove();
+            button.focus();
+            if (!copied) throw new Error("Copy unavailable");
+          }
+          status.textContent = button.getAttribute("aria-label") === "Copy account number" ? "Account number copied." : "Payment reference copied.";
+        } catch {
+          status.textContent = "Could not copy automatically. Select and copy the details above.";
+        }
+      });
+    });
+
+    if (typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function") {
+      const dialog = document.createElement("dialog");
+      dialog.className = "transfer-dialog";
+      dialog.setAttribute("aria-labelledby", "transfer-title");
+      dialog.appendChild(transferSheet);
+      document.body.appendChild(dialog);
+      const close = transferSheet.querySelector("[data-close-transfer]");
+      const opener = document.querySelector("[data-open-transfer]");
+      close.hidden = false;
+      close.autofocus = true;
+      const open = () => {
+        if (dialog.open) return;
+        dialog.showModal();
+        document.body.classList.add("has-transfer-dialog");
+      };
+      opener?.addEventListener("click", (event) => { event.preventDefault(); open(); });
+      close.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("click", (event) => {
+        if (event.target !== dialog) return;
+        const bounds = dialog.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+      });
+      dialog.addEventListener("close", () => {
+        document.body.classList.remove("has-transfer-dialog");
+        opener?.focus({ preventScroll: true });
+      });
+      if (new URLSearchParams(window.location.search).get("payment") === "1") open();
+    }
+  }
+
   const toggle = document.querySelector("[data-nav-toggle]");
   const nav = document.querySelector("[data-nav]");
   if (toggle && nav) {
@@ -34,10 +93,53 @@
   const searchInput = document.getElementById("nav-q");
   const searchResults = document.getElementById("nav-search-results");
   if (searchToggle && searchForm) {
+    let searchTimer;
+    let searchController;
+    let searchVersion = 0;
+    const cancelSuggestions = () => {
+      clearTimeout(searchTimer);
+      searchController?.abort();
+      searchVersion += 1;
+      searchResults?.removeAttribute("aria-busy");
+    };
+    const loadSuggestions = () => {
+      cancelSuggestions();
+      const q = searchInput?.value.trim();
+      if (!searchResults || !q || searchForm.hidden) {
+        if (searchResults) searchResults.replaceChildren();
+        return;
+      }
+      const version = searchVersion;
+      const message = document.createElement("p");
+      message.className = "search-suggest-empty";
+      message.textContent = "Searching…";
+      searchResults.replaceChildren(message);
+      searchResults.setAttribute("aria-busy", "true");
+      searchTimer = setTimeout(async () => {
+        searchController = new AbortController();
+        try {
+          const response = await fetch("/search/suggest?" + new URLSearchParams({ q }), { signal: searchController.signal });
+          if (!response.ok) throw new Error("Search failed");
+          const html = await response.text();
+          if (version === searchVersion && !searchForm.hidden) searchResults.innerHTML = html;
+        } catch (error) {
+          if (error.name !== "AbortError" && version === searchVersion) {
+            message.textContent = "Suggestions couldn’t load. Press Search to see all results, or try again.";
+            searchResults.replaceChildren(message);
+          }
+        } finally {
+          if (version === searchVersion) searchResults.removeAttribute("aria-busy");
+        }
+      }, 200);
+    };
+    searchInput?.addEventListener("input", (event) => { if (!event.isComposing) loadSuggestions(); });
+    searchInput?.addEventListener("compositionend", loadSuggestions);
+    searchInput?.addEventListener("search", loadSuggestions);
     const closeSearch = () => {
+      cancelSuggestions();
       searchForm.setAttribute("hidden", "");
       searchToggle.setAttribute("aria-expanded", "false");
-      if (searchResults) searchResults.innerHTML = "";
+      if (searchResults) searchResults.replaceChildren();
     };
     searchToggle.addEventListener("click", () => {
       const willOpen = searchForm.hasAttribute("hidden");
@@ -45,6 +147,7 @@
         searchForm.removeAttribute("hidden");
         searchToggle.setAttribute("aria-expanded", "true");
         searchInput?.focus();
+        loadSuggestions();
       } else {
         closeSearch();
       }
