@@ -95,6 +95,18 @@ func (c PetCategory) Label() string {
 	}
 }
 
+func (c PetCategory) SupportsWeights() bool {
+	return c == CategoryFood || c == CategoryDryFood || c == CategoryCatDryFood || c == CategoryCatLitterSand
+}
+
+func (c PetCategory) SupportsSizes() bool {
+	return c == CategoryCages || c == CategoryBedding
+}
+
+func (c PetCategory) SupportsCans() bool {
+	return c == CategoryCannedFood || c == CategoryCatCannedFood
+}
+
 func (c PetCategory) Valid() bool {
 	return slices.Contains(AllCategories(), c)
 }
@@ -125,14 +137,17 @@ func (s ProductStatus) CanSell(qty int) bool {
 type OrderStatus string
 
 const (
-	OrderPending   OrderStatus = "PENDING"
-	OrderAccepted  OrderStatus = "ACCEPTED"
-	OrderInTransit OrderStatus = "IN_TRANSIT"
-	OrderDelivered OrderStatus = "DELIVERED"
+	OrderAwaitingPayment OrderStatus = "AWAITING_PAYMENT"
+	OrderPending         OrderStatus = "PENDING"
+	OrderAccepted        OrderStatus = "ACCEPTED"
+	OrderInTransit       OrderStatus = "IN_TRANSIT"
+	OrderDelivered       OrderStatus = "DELIVERED"
 )
 
 func (s OrderStatus) Label() string {
 	switch s {
+	case OrderAwaitingPayment:
+		return "Awaiting payment"
 	case OrderPending:
 		return "Pending"
 	case OrderAccepted:
@@ -202,11 +217,20 @@ type ProductWeight struct {
 	Selected  bool
 }
 
+type ProductSize struct {
+	Label    string  `json:"label"`
+	Price    float64 `json:"price"`
+	Quantity int     `json:"quantity"`
+	Selected bool    `json:"-"`
+}
+
 type Product struct {
 	ID            string
 	Name          string
 	Description   string
 	Size          string
+	VolumeML      int
+	Sizes         []ProductSize
 	ProductStatus ProductStatus
 	Price         float64
 	Quantity      int
@@ -279,6 +303,7 @@ type Order struct {
 	TotalAmount     float64
 	Status          OrderStatus
 	PaymentStatus   PaymentStatus
+	PaymentReported bool
 	PlacedAt        time.Time
 	Items           []OrderItem
 }
@@ -288,6 +313,7 @@ type OrderItem struct {
 	OrderID      string
 	ProductID    string
 	Quantity     int
+	CageSize     string
 	PackCans     int     // cans per unit (0 = single unit / not a pack)
 	WeightKg     float64 // kg per unit (0 = not sold by weight option)
 	PricePerItem float64
@@ -340,5 +366,20 @@ func DefaultContact() ContactInfo {
 				MapURL:  "https://share.google/vXHHAoiK7Zq6h6DPW",
 			},
 		},
+	}
+}
+
+// TransferAccount is the store account used for manual bank transfer payments.
+type TransferAccount struct {
+	Name   string
+	Number string
+	Bank   string
+}
+
+func DefaultTransferAccount() TransferAccount {
+	return TransferAccount{
+		Name:   "Dillon-pet Store & Kennel - Dillon Store Mayfair Storee",
+		Number: "4005695392",
+		Bank:   "Moniepoint MFB",
 	}
 }
