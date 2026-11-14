@@ -40,13 +40,26 @@
         <p class="eyebrow">{{categoryLabel .Category}}</p>
         <h1>{{.Name}}</h1>
         {{if and (eq (printf "%s" .Category) "CAGES") .Size}}<p class="product-size"><strong>Size:</strong> {{.Size}}</p>{{end}}
-        <p class="price">{{if and .Weights (gt (len .Weights) 1)}}from {{end}}{{money .Price}}{{if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}</p>
+        {{if and (eq (printf "%s" .Category) "TICK_SPRAY") .VolumeML}}<p class="product-size"><strong>Volume:</strong> {{.VolumeML}} ml</p>{{end}}
+        <p class="price">{{if or .Sizes (and .Weights (gt (len .Weights) 1))}}from {{end}}{{money .Price}}{{if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}</p>
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
         {{if .InStock}}
         <p class="stock">{{if .Weights}}{{printf "%g" .WeightStockKg}} kg available{{else if .Packs}}{{.Quantity}} cans in stock{{else}}{{.Quantity}} in stock{{end}}</p>
         <div class="add-block" data-pack-picker data-stock="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}">
-          {{if .Weights}}
+          {{if .Sizes}}
+          <fieldset class="pack-picker">
+            <legend>Choose a size</legend>
+            {{range .Sizes}}
+            <label class="pack-option {{if not .Quantity}}is-disabled{{end}}">
+              <input type="radio" name="size-{{$.Product.ID}}" data-product-size="{{.Label}}" data-size-stock="{{.Quantity}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Quantity}}disabled{{end}}>
+              <span class="pack-option-name">{{.Label}}</span>
+              <span class="pack-option-price">{{money .Price}}</span>
+              <span class="pack-option-stock">{{if .Quantity}}{{.Quantity}} in stock{{else}}Unavailable{{end}}</span>
+            </label>
+            {{end}}
+          </fieldset>
+          {{else if .Weights}}
           <fieldset class="pack-picker">
             <legend>Choose a size</legend>
             {{range .Weights}}
