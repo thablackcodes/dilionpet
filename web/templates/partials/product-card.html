@@ -11,8 +11,9 @@
     <p class="eyebrow">{{categoryLabel .Category}}</p>
     <h3><a href="/products/{{.ID}}">{{.Name}}</a></h3>
     {{if and (eq (printf "%s" .Category) "CAGES") .Size}}<p class="card-size">Size: {{.Size}}</p>{{end}}
+    {{if and (eq (printf "%s" .Category) "TICK_SPRAY") .VolumeML}}<p class="card-size">{{.VolumeML}} ml</p>{{end}}
     {{if .Description}}<p class="card-desc">{{.Description}}</p>{{end}}
-    <p class="price">{{if .HasWeights}}from {{money .Price}}{{else}}{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}{{end}}</p>
+    <p class="price">{{if or .HasWeights .Sizes}}from {{money .Price}}{{else}}{{money .Price}}{{if .PerKg}} <span class="price-unit">per kg</span>{{end}}{{end}}</p>
     {{if gt .RatingCount 0}}
     <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
       <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
@@ -23,7 +24,7 @@
     {{end}}
     {{if .InStock}}
     <p class="card-stock">In stock</p>
-    {{if .HasWeights}}
+    {{if or .HasWeights .Sizes}}
     <a class="btn btn-ghost btn-add" href="/products/{{.ID}}">Choose size</a>
     {{else}}
     <button type="button"
