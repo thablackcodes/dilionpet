@@ -1,4 +1,53 @@
 (() => {
+  const productSearch = document.querySelector("[data-product-search-form]");
+  if (productSearch) {
+    const results = document.getElementById("admin-products-body");
+    const loading = document.getElementById("admin-products-loading");
+    const errorMessage = document.getElementById("admin-products-search-error");
+    let timer;
+    let controller;
+    let version = 0;
+    const search = (immediate = false) => {
+      clearTimeout(timer);
+      controller?.abort();
+      const requestVersion = ++version;
+      const url = new URL(productSearch.action);
+      url.search = new URLSearchParams(new FormData(productSearch)).toString();
+      loading.hidden = false;
+      errorMessage.hidden = true;
+      results.setAttribute("aria-busy", "true");
+      timer = setTimeout(async () => {
+        controller = new AbortController();
+        try {
+          const response = await fetch(url, { headers: { "HX-Request": "true" }, signal: controller.signal });
+          if (!response.ok) throw new Error("Search failed");
+          const html = await response.text();
+          if (requestVersion !== version) return;
+          results.innerHTML = html;
+          window.htmx?.process(results);
+          const count = results.querySelector("[data-result-count]")?.dataset.resultCount;
+          if (count !== undefined) document.getElementById("admin-products-total").textContent = count;
+          history.replaceState(history.state, "", url);
+        } catch (error) {
+          if (error.name !== "AbortError" && requestVersion === version) {
+            errorMessage.textContent = "Search couldn’t load. Please try again or reload the page.";
+            errorMessage.hidden = false;
+          }
+        } finally {
+          if (requestVersion === version) {
+            loading.hidden = true;
+            results.removeAttribute("aria-busy");
+          }
+        }
+      }, immediate ? 0 : 300);
+    };
+    productSearch.addEventListener("input", (event) => { if (!event.isComposing) search(); });
+    productSearch.addEventListener("compositionend", () => search());
+    productSearch.addEventListener("change", () => search(true));
+    productSearch.addEventListener("search", () => search(true));
+    productSearch.addEventListener("submit", (event) => { event.preventDefault(); search(true); });
+  }
+
   document.querySelectorAll("[data-password-toggle]").forEach((btn) => {
     const input = document.getElementById(btn.getAttribute("aria-controls") || "admin-password");
     if (!input) return;
@@ -83,13 +132,17 @@
   const variants = document.querySelector("[data-variants]");
   if (variants) {
     const category = document.querySelector("[data-category-select]");
-    const CANNED = new Set(["CANNED_FOOD", "CAT_CANNED_FOOD"]);
-    const CAGES = "CAGES";
-    const cageSizeSection = document.querySelector("[data-cage-size-section]");
-    const cageSizeInput = document.querySelector("[data-cage-size-input]");
+    const supportsSizes = () => category?.selectedOptions[0]?.dataset.sizeOptions === "true";
+    const volumeSection = document.querySelector("[data-volume-section]");
+    const volumeInput = document.querySelector("[data-volume-input]");
+    const supportsWeights = () => category?.selectedOptions[0]?.dataset.weightOptions === "true";
+    const supportsCans = () => category?.selectedOptions[0]?.dataset.canOptions === "true";
+    const sizesSection = variants.querySelector('[data-variant-section="sizes"]');
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
     const cansSection = variants.querySelector('[data-variant-section="cans"]');
-    const priceInput = document.querySelector("[data-price-input]");
+    const baseFields = document.querySelector("[data-base-fields]");
+    const unitPriceField = document.querySelector("[data-unit-price-field]");
+    const stockField = document.querySelector("[data-stock-field]");
     const priceLabel = document.querySelector("[data-price-label]");
     const priceHint = document.querySelector("[data-price-hint]");
     const quantityLabel = document.querySelector("[data-quantity-label]");
@@ -104,55 +157,47 @@
       });
     }
 
-    function weightPrices() {
-      const prices = [];
-      variants.querySelectorAll('[data-variant-rows="weight"] .admin-variant-row').forEach((row) => {
-        const kg = parseFloat(row.querySelector('[name="weight_kg"]')?.value);
-        const price = parseFloat(row.querySelector('[name="weight_price"]')?.value);
-        if (kg > 0 && !Number.isNaN(price) && price >= 0) prices.push(price);
-      });
-      return prices;
-    }
-
     function syncFields() {
-      const canned = !!category && CANNED.has(category.value);
-      const prices = weightPrices();
-      const hasWeights = !canned && (!category || category.value !== CAGES) && prices.length > 0;
-
-      if (priceInput) {
-        priceInput.readOnly = hasWeights;
-        priceInput.classList.toggle("is-readonly", hasWeights);
-        if (hasWeights) priceInput.value = String(Math.min(...prices));
-      }
-      if (priceLabel) priceLabel.textContent = hasWeights ? "Starting price (₦)" : "Price (₦)";
+      const canned = supportsCans();
+      const hasSizes = supportsSizes();
+      const hasWeights = supportsWeights() && weightSection.querySelectorAll(".admin-variant-row").length > 0;
+      const derivedPrice = hasWeights || hasSizes;
+      if (baseFields) baseFields.hidden = hasSizes;
+      showSection(unitPriceField, !derivedPrice);
+      showSection(stockField, !hasSizes);
+      if (priceLabel) priceLabel.textContent = canned ? "Single can price (₦)" : "Price per unit (₦)";
       if (priceHint) {
-        priceHint.textContent = hasWeights
-          ? "Set automatically from your cheapest weight option below."
-          : "The price customers pay for one unit.";
+        priceHint.hidden = derivedPrice;
+        priceHint.textContent = canned ? "The price of one can. Add optional multi-can packs below." : "The price customers pay for one unit.";
       }
-      if (quantityLabel) {
-        quantityLabel.textContent = canned ? "Stock (cans)" : hasWeights ? "Stock (kg)" : "Quantity";
-      }
+      if (quantityLabel) quantityLabel.textContent = canned ? "Total stock (cans)" : hasWeights ? "Total stock (kg)" : "Quantity in stock";
       if (stockInput) {
         stockInput.step = hasWeights ? "0.001" : "1";
         stockInput.inputMode = hasWeights ? "decimal" : "numeric";
       }
       if (stockHint) {
+        stockHint.hidden = hasSizes;
         stockHint.textContent = canned
           ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
           : hasWeights
-            ? "Enter the shared stock pool in kg. Orders subtract the selected size; decimals are supported."
+            ? "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
             : "Enter how many units you have in stock.";
       }
     }
 
     function syncCategory() {
-      const canned = !!category && CANNED.has(category.value);
-      const cages = !!category && category.value === CAGES;
-      showSection(weightSection, !canned && !cages);
+      const canned = supportsCans();
+      const hasSizes = supportsSizes();
+      const hasVolume = category?.value === "TICK_SPRAY";
+      showSection(volumeSection, hasVolume);
+      if (volumeInput) volumeInput.required = hasVolume;
+      showSection(weightSection, supportsWeights());
       showSection(cansSection, canned);
-      showSection(cageSizeSection, cages);
-      if (cageSizeInput) cageSizeInput.required = cages;
+      showSection(sizesSection, hasSizes);
+      if (hasSizes && !sizesSection.querySelector(".admin-variant-row")) {
+        sizesSection.querySelector('[data-variant-rows="sizes"]').appendChild(variants.querySelector('[data-variant-template="sizes"]').content.firstElementChild.cloneNode(true));
+      }
+      updateEmpty();
       syncFields();
     }
 
@@ -166,7 +211,7 @@
     }
 
     variants.addEventListener("input", (e) => {
-      if (e.target.matches('[name="weight_kg"], [name="weight_price"]')) syncFields();
+      syncFields();
     });
 
     variants.addEventListener("click", (e) => {
