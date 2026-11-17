@@ -32,7 +32,7 @@
     <tbody>
       {{range .Products}}
       <tr class="{{if and (eq .ProductStatus "AVAILABLE") (or (and .HasWeights (le .WeightStockKg 5.0)) (and (not .HasWeights) (le .Quantity 5)))}}is-low{{end}}">
-        <td class="thumb">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="48" height="48">{{end}}</td>
+        <td class="thumb">{{if .ImageURL}}<img src="{{.ImageURL}}" alt="" width="48" height="48">{{else}}<span class="thumb-empty" aria-hidden="true"></span>{{end}}</td>
         <td>
           <strong>{{.Name}}</strong>
           {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}
