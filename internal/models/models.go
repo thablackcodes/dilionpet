@@ -30,6 +30,7 @@ const (
 	CategoryCatDryFood     PetCategory = "CAT_DRY_FOOD"
 	CategoryCatCannedFood  PetCategory = "CAT_CANNED_FOOD"
 	CategoryDentalCare     PetCategory = "DENTAL_CARE"
+	CategoryPetShampoo     PetCategory = "PET_SHAMPOO"
 )
 
 func AllCategories() []PetCategory {
@@ -40,7 +41,7 @@ func AllCategories() []PetCategory {
 		CategorySponge, CategoryCannedFood, CategoryDryFood,
 		CategoryDogCarrier, CategoryCages,
 		CategoryCatLitterSand, CategoryCatLitterBox, CategoryCatAccessories,
-		CategoryCatDryFood, CategoryCatCannedFood, CategoryDentalCare,
+		CategoryCatDryFood, CategoryCatCannedFood, CategoryDentalCare, CategoryPetShampoo,
 	}
 }
 
@@ -90,6 +91,8 @@ func (c PetCategory) Label() string {
 		return "Cat canned food"
 	case CategoryDentalCare:
 		return "Dental care"
+	case CategoryPetShampoo:
+		return "Pet shampoo"
 	default:
 		return string(c)
 	}
@@ -100,11 +103,48 @@ func (c PetCategory) SupportsWeights() bool {
 }
 
 func (c PetCategory) SupportsSizes() bool {
+	return c == CategoryCages || c == CategoryBedding || c == CategoryAccessories || c == CategoryCatAccessories
+}
+
+func (c PetCategory) RequiresSizes() bool {
 	return c == CategoryCages || c == CategoryBedding
+}
+
+func (c PetCategory) AccessorySizing() bool {
+	return c == CategoryAccessories || c == CategoryCatAccessories
+}
+
+func (c PetCategory) SizeLegend() string {
+	if c.AccessorySizing() {
+		return "Sizes (optional)"
+	}
+	return "Product sizes"
+}
+
+func (c PetCategory) SizeHint() string {
+	if c.AccessorySizing() {
+		return "Add options only when this item comes in more than one size. Use millimetres for chains (3 mm, 4 mm) or clothing sizes (M, L, XL). Each option has its own price and stock. Leave this empty for one-size items."
+	}
+	return "Add each size with its own price and stock. Customers choose a size before adding to cart."
+}
+
+func (c PetCategory) SizePlaceholder() string {
+	if c.AccessorySizing() {
+		return "e.g. 3 mm or XL"
+	}
+	return "e.g. Medium · 90 × 60 cm"
 }
 
 func (c PetCategory) SupportsCans() bool {
 	return c == CategoryCannedFood || c == CategoryCatCannedFood
+}
+
+func (c PetCategory) SupportsFlavors() bool {
+	return c.SupportsCans()
+}
+
+func (c PetCategory) SupportsVolume() bool {
+	return c == CategoryTickSpray || c == CategoryPetShampoo
 }
 
 func (c PetCategory) Valid() bool {
@@ -231,6 +271,7 @@ type Product struct {
 	Size          string
 	VolumeML      int
 	Sizes         []ProductSize
+	Flavors       []string
 	ProductStatus ProductStatus
 	Price         float64
 	Quantity      int
@@ -245,11 +286,16 @@ type Product struct {
 	HasWeights    bool            // true when the product has weight options
 	InStock       bool            // true when at least one sellable unit can be fulfilled
 	MinWeightKg   float64         // smallest configured weight option
+	MinPackPerCan float64         // cheapest pack price ÷ cans; 0 when no packs
 	Featured      bool
 	CreatedAt     time.Time
 	RatingAvg     float64 // 0 when no ratings yet
 	RatingCount   int
 	MyRating      int // current guest session's stars, 0 if none
+}
+
+func (p Product) IsNew() bool {
+	return !p.CreatedAt.IsZero() && time.Since(p.CreatedAt) < 21*24*time.Hour
 }
 
 type Cart struct {
@@ -314,6 +360,7 @@ type OrderItem struct {
 	ProductID    string
 	Quantity     int
 	CageSize     string
+	Flavor       string
 	PackCans     int     // cans per unit (0 = single unit / not a pack)
 	WeightKg     float64 // kg per unit (0 = not sold by weight option)
 	PricePerItem float64
@@ -322,12 +369,156 @@ type OrderItem struct {
 }
 
 type ProductFilter struct {
-	Category string
-	Search   string
-	MinPrice *float64
-	MaxPrice *float64
-	Page     int
-	PerPage  int
+	Category        string
+	Group           string
+	GroupCategories []string
+	Search          string
+	MinPrice        *float64
+	MaxPrice        *float64
+	Page            int
+	PerPage         int
+}
+
+// ShopGroup is a shopper-facing aisle that can cover several product categories.
+type ShopGroup struct {
+	ID         string
+	Label      string
+	Categories []PetCategory
+	Kicker     string
+	Title      string
+	Emph       string
+	Lede       string
+	Sticker    string
+	Tone       string
+	CTA        string
+	CTAHref    string
+}
+
+func (g ShopGroup) CategoryStrings() []string {
+	out := make([]string, 0, len(g.Categories))
+	for _, c := range g.Categories {
+		out = append(out, string(c))
+	}
+	return out
+}
+
+func ShopGroupAll() ShopGroup {
+	return ShopGroup{
+		ID:      "",
+		Label:   "All",
+		Kicker:  "For paws, claws & all",
+		Title:   "Good things for",
+		Emph:    "every pet.",
+		Lede:    "Food, play, comfort, and everyday care for the animals who make a house feel like home.",
+		Sticker: "Good days",
+		CTA:     "Browse food",
+		CTAHref: "/shop?group=food",
+	}
+}
+
+func ShopGroups() []ShopGroup {
+	return []ShopGroup{
+		{
+			ID:         "food",
+			Label:      "Food",
+			Categories: []PetCategory{CategoryFood, CategoryDryFood, CategoryCannedFood},
+			Kicker:     "Bowls & bags",
+			Title:      "Food for",
+			Emph:       "hungry mouths.",
+			Lede:       "Dry bags, cans, and treats — pick a pack that matches how they eat.",
+			Sticker:    "Fill the bowl",
+			Tone:       "food",
+		},
+		{
+			ID:         "toys",
+			Label:      "Toys",
+			Categories: []PetCategory{CategoryToys},
+			Kicker:     "Playtime",
+			Title:      "Toys for",
+			Emph:       "busy paws.",
+			Lede:       "Chews, tugs, and things to throw around the house.",
+			Sticker:    "Let’s play",
+			Tone:       "toys",
+		},
+		{
+			ID:         "beds",
+			Label:      "Beds",
+			Categories: []PetCategory{CategoryBedding},
+			Kicker:     "Nap stations",
+			Title:      "Beds for",
+			Emph:       "long naps.",
+			Lede:       "Soft spots in every size, from puppy corners to sofa thieves.",
+			Sticker:    "Sleep well",
+			Tone:       "beds",
+		},
+		{
+			ID:         "accessories",
+			Label:      "Accessories",
+			Categories: []PetCategory{CategoryAccessories, CategoryGrooming, CategorySponge, CategoryTraining},
+			Kicker:     "Walks & kits",
+			Title:      "Collars, chains",
+			Emph:       "& everyday kit.",
+			Lede:       "Sizes in millimetres or M–XL, plus grooming bits for the bathroom shelf.",
+			Sticker:    "Look sharp",
+			Tone:       "accessories",
+		},
+		{
+			ID:         "health",
+			Label:      "Health",
+			Categories: []PetCategory{CategoryHealthcare, CategorySupplement, CategoryMultivitamin, CategoryTickTablet, CategoryTickSpray, CategoryDentalCare},
+			Kicker:     "Wellness",
+			Title:      "Care for",
+			Emph:       "their good days.",
+			Lede:       "Tablets, sprays, vitamins, and dental care — the unglamorous stuff that matters.",
+			Sticker:    "Stay well",
+			Tone:       "health",
+		},
+		{
+			ID:         "cats",
+			Label:      "Cats",
+			Categories: []PetCategory{CategoryCatLitterSand, CategoryCatLitterBox, CategoryCatAccessories, CategoryCatDryFood, CategoryCatCannedFood},
+			Kicker:     "For whiskers",
+			Title:      "The cat",
+			Emph:       "aisle.",
+			Lede:       "Litter, boxes, dry food, cans, and cat accessories in one place.",
+			Sticker:    "Meow yes",
+			Tone:       "cats",
+		},
+		{
+			ID:         "cages",
+			Label:      "Cages",
+			Categories: []PetCategory{CategoryCages, CategoryDogCarrier},
+			Kicker:     "Home & travel",
+			Title:      "Cages and",
+			Emph:       "carriers.",
+			Lede:       "Pick a size that fits — from house cages to bags for the road.",
+			Sticker:    "Safe travels",
+			Tone:       "cages",
+		},
+	}
+}
+
+func ShopGroupByID(id string) ShopGroup {
+	if id == "" {
+		return ShopGroupAll()
+	}
+	for _, g := range ShopGroups() {
+		if g.ID == id {
+			return g
+		}
+	}
+	return ShopGroup{}
+}
+
+func ShopGroupForCategory(category string) ShopGroup {
+	for _, g := range ShopGroups() {
+		for _, c := range g.Categories {
+			if string(c) == category {
+				return g
+			}
+		}
+	}
+	return ShopGroup{}
 }
 
 type Testimonial struct {
