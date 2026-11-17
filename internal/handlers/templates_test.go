@@ -22,7 +22,7 @@ func TestLoadTemplates(t *testing.T) {
 		"admin-product-form.html", "admin-orders.html", "admin-order.html",
 		"admin-pagination-products", "admin-pagination-orders",
 		"admin-shell-start", "admin-nav", "admin-shell-end",
-		"nav", "footer", "head", "close",
+		"nav", "footer", "head", "close", "shop-groups",
 	} {
 		if tmpl.Lookup(name) == nil {
 			t.Fatalf("missing template %s", name)
