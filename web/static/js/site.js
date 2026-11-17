@@ -165,16 +165,26 @@
   }
 
   const reveal = () => {
-    document.querySelectorAll(".reveal:not(.is-visible)").forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      if (rect.top < window.innerHeight * 0.92) {
-        el.classList.add("is-visible");
-      }
-    });
+    const nodes = document.querySelectorAll(".reveal:not(.is-visible)");
+    if (!nodes.length) return;
+    if (!("IntersectionObserver" in window)) {
+      nodes.forEach((el) => el.classList.add("is-visible"));
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-visible");
+          io.unobserve(entry.target);
+        });
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
+    );
+    nodes.forEach((el) => io.observe(el));
   };
 
   reveal();
-  window.addEventListener("scroll", reveal, { passive: true });
 
   const promo = document.querySelector("[data-promo]");
   if (promo) {
