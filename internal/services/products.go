@@ -37,6 +37,8 @@ const productSelect = `
 	       EXISTS (SELECT 1 FROM product_packs pp WHERE pp.product_id = p.id),
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
 	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
+	       COALESCE((SELECT MIN(pp.price / pp.cans::numeric) FROM product_packs pp WHERE pp.product_id = p.id), 0),
+	       COALESCE(p.flavors, '[]'::jsonb),
 	       p.featured, p.created_at,
 	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
 	FROM products p
@@ -66,6 +68,10 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 	if f.Category != "" {
 		where = append(where, fmt.Sprintf("p.category = $%d", i))
 		args = append(args, f.Category)
+		i++
+	} else if len(f.GroupCategories) > 0 {
+		where = append(where, fmt.Sprintf("p.category::text = ANY($%d)", i))
+		args = append(args, f.GroupCategories)
 		i++
 	}
 	// Match each word independently, so word order, punctuation, and extra
@@ -197,112 +203,6 @@ func (s *ProductService) Rate(ctx context.Context, productID, sessionID string, 
 	return p, nil
 }
 
-// SeedIfEmpty ensures the demo catalog exists: inserts any missing products by name
-// and reprices legacy USD-scale rows.
-func (s *ProductService) SeedIfEmpty(ctx context.Context) error {
-	seeds := demoCatalog()
-
-	var maxPrice float64
-	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(MAX(price), 0) FROM products`).Scan(&maxPrice); err != nil {
-		return err
-	}
-	reprice := maxPrice > 0 && maxPrice < 1000
-
-	for _, p := range seeds {
-		var exists bool
-		err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM products WHERE name = $1)`, p.Name).Scan(&exists)
-		if err != nil {
-			return err
-		}
-		if exists {
-			if reprice {
-				if _, err := s.pool.Exec(ctx, `UPDATE products SET price = $2 WHERE name = $1`, p.Name, p.Price); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		id := uuid.NewString()
-		_, err = s.pool.Exec(ctx, `
-			INSERT INTO products (id, name, description, price, quantity, category, image_url, featured, product_status)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'AVAILABLE')
-		`, id, p.Name, p.Description, p.Price, p.Quantity, string(p.Category), p.ImageURL, p.Featured)
-		if err != nil {
-			return fmt.Errorf("seed product %s: %w", p.Name, err)
-		}
-		if p.ImageURL != "" {
-			_, err = s.pool.Exec(ctx, `
-				INSERT INTO product_images (id, product_id, position, image_data, image_mime, image_url)
-				VALUES ($1,$2,0,NULL,NULL,$3)
-			`, newImageID(), id, p.ImageURL)
-			if err != nil {
-				return fmt.Errorf("seed image %s: %w", p.Name, err)
-			}
-		}
-	}
-	return nil
-}
-
-func demoCatalog() []models.Product {
-	return []models.Product{
-		// Food
-		{Name: "Pasture Bowl Grain-Free Kibble", Description: "Protein-forward kibble with salmon and sweet potato. Steady energy for active dogs.", Price: 28500, Quantity: 40, Category: models.CategoryFood, ImageURL: "https://images.unsplash.com/photo-1589924691995-400dc9ecc119?w=800&q=80", Featured: true},
-		{Name: "Sunday Slow Feeder Bowl", Description: "Puzzle ridges that stretch mealtime and settle fast eaters.", Price: 11000, Quantity: 50, Category: models.CategoryFood, ImageURL: "https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=800&q=80", Featured: false},
-		{Name: "Ile-Ife Chicken & Rice Adult Meal", Description: "Balanced dry food for everyday adult dogs. Local favourite bag size.", Price: 22000, Quantity: 55, Category: models.CategoryFood, ImageURL: "https://images.unsplash.com/photo-1568640347023-a616a30bc3bd?w=800&q=80", Featured: true},
-		{Name: "Puppy Starter Soft Bites", Description: "Soft training-size bites for teething pups and first months.", Price: 14500, Quantity: 48, Category: models.CategoryFood, ImageURL: "https://images.unsplash.com/photo-1589923188900-85dae523342b?w=800&q=80", Featured: false},
-		{Name: "Wet Food Tins — Beef Trio", Description: "Three tins of rich beef stew. Mix with kibble or serve alone.", Price: 9000, Quantity: 70, Category: models.CategoryFood, ImageURL: "https://images.unsplash.com/photo-1623387642416-3db43a6c0a9d?w=800&q=80", Featured: false},
-		{Name: "Dental Care Chew Sticks (Pack of 7)", Description: "Weekly dental chews that scrub plaque while they snack.", Price: 7500, Quantity: 65, Category: models.CategoryFood, ImageURL: "https://images.unsplash.com/photo-1583511655826-05700d52f4d9?w=800&q=80", Featured: false},
-
-		// Toys
-		{Name: "Coastal Chew Rope", Description: "Durable cotton rope for tug and dental play. Built for medium to large jaws.", Price: 6500, Quantity: 80, Category: models.CategoryToys, ImageURL: "https://images.unsplash.com/photo-1535294435445-d7249524ef2e?w=800&q=80", Featured: true},
-		{Name: "Moss Ball Squeaker", Description: "Soft plush with gentle squeak. Indoor fetch without the chaos.", Price: 4500, Quantity: 90, Category: models.CategoryToys, ImageURL: "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=800&q=80", Featured: false},
-		{Name: "Rubber Kong-Style Chew", Description: "Stuffable tough rubber toy for power chewers and treat puzzles.", Price: 8500, Quantity: 60, Category: models.CategoryToys, ImageURL: "https://images.unsplash.com/photo-1601758124510-52d02ddb7cbd?w=800&q=80", Featured: false},
-		{Name: "Flying Disc — Yard Gold", Description: "Soft-edge flying disc for evening fetches in open yards.", Price: 5500, Quantity: 75, Category: models.CategoryToys, ImageURL: "https://images.unsplash.com/photo-1558788353-f76d92427f16?w=800&q=80", Featured: false},
-		{Name: "Tug Ring Duo", Description: "Twin rings for two-person tug games. Soft on teeth, strong on pull.", Price: 7000, Quantity: 58, Category: models.CategoryToys, ImageURL: "https://images.unsplash.com/photo-1615751072497-5f5169febe17?w=800&q=80", Featured: false},
-		{Name: "Plush Squeaky Chicken", Description: "Classic barnyard squeaker. Washable cover for messy play.", Price: 5000, Quantity: 85, Category: models.CategoryToys, ImageURL: "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=800&q=80", Featured: false},
-
-		// Accessories
-		{Name: "Trail Leash — Olive Weave", Description: "Soft-hand nylon leash with brass hardware. Six-foot everyday companion.", Price: 12500, Quantity: 55, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1601758228041-f3b2795255f1?w=800&q=80", Featured: true},
-		{Name: "Harness — Trail Fit", Description: "Padded chest harness with reflective trim for dawn walks.", Price: 18500, Quantity: 40, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1544568100-847a948585b9?w=800&q=80", Featured: false},
-		{Name: "Classic Collar — Black & Gold", Description: "Adjustable nylon collar with yellow stitch detail. DPK Petstore colours.", Price: 6500, Quantity: 70, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80", Featured: true},
-		{Name: "Retractable Walk Lead 5m", Description: "One-hand brake lead for pavement strolls around Mayfair.", Price: 14000, Quantity: 42, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&q=80", Featured: false},
-		{Name: "ID Tag Engraving Kit", Description: "Bone-shaped tag plus spare split rings for name and WhatsApp number.", Price: 3500, Quantity: 100, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1450778869180-41d0601e046e?w=800&q=80", Featured: false},
-		{Name: "Travel Water Bottle & Bowl", Description: "Portable bottle with flip bowl lid for hot Ile-Ife afternoons.", Price: 9500, Quantity: 50, Category: models.CategoryAccessories, ImageURL: "https://images.unsplash.com/photo-1601758125946-6ec2ef9d6e8a?w=800&q=80", Featured: false},
-
-		// Grooming
-		{Name: "River Mist Shampoo", Description: "Gentle botanical wash for itch-prone coats. Light cedar scent.", Price: 8500, Quantity: 60, Category: models.CategoryGrooming, ImageURL: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80", Featured: false},
-		{Name: "Coat Brush Duo", Description: "Slicker and bristle pair for weekly deshedding rituals.", Price: 7500, Quantity: 70, Category: models.CategoryGrooming, ImageURL: "https://images.unsplash.com/photo-1477884213360-7e9d7dcc1e48?w=800&q=80", Featured: false},
-		{Name: "Nail Clipper & File Set", Description: "Safety-guard clippers with emery file for tidy paws.", Price: 6000, Quantity: 55, Category: models.CategoryGrooming, ImageURL: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&q=80", Featured: false},
-		{Name: "Ear Clean Wipe Pack", Description: "Gentle ear wipes for weekly clean-ups after dusty walks.", Price: 4500, Quantity: 80, Category: models.CategoryGrooming, ImageURL: "https://images.unsplash.com/photo-1583511655826-05700d52f4d9?w=800&q=80", Featured: false},
-		{Name: "Deshed Blade Tool", Description: "Undercoat rake that cuts shed season mess in half.", Price: 12000, Quantity: 38, Category: models.CategoryGrooming, ImageURL: "https://images.unsplash.com/photo-1544568100-847a948585b9?w=800&q=80", Featured: false},
-		{Name: "Paw Balm Tin", Description: "Natural balm for cracked pads on hot asphalt.", Price: 5500, Quantity: 64, Category: models.CategoryGrooming, ImageURL: "https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=800&q=80", Featured: false},
-
-		// Healthcare
-		{Name: "Daily Joint Soft Chews", Description: "Glucosamine and omega support for aging hips and playful leaps.", Price: 15500, Quantity: 45, Category: models.CategoryHealthcare, ImageURL: "https://images.unsplash.com/photo-1450778869180-41d0601e046e?w=800&q=80", Featured: false},
-		{Name: "Tick & Flea Spot-On (3 doses)", Description: "Monthly protection pack sized for medium dogs.", Price: 18000, Quantity: 40, Category: models.CategoryHealthcare, ImageURL: "https://images.unsplash.com/photo-1623387642416-3db43a6c0a9d?w=800&q=80", Featured: true},
-		{Name: "Dewormer Tablets (Box)", Description: "Vet-style deworming tablets. Follow pack guidance by weight.", Price: 6500, Quantity: 72, Category: models.CategoryHealthcare, ImageURL: "https://images.unsplash.com/photo-1589923188900-85dae523342b?w=800&q=80", Featured: false},
-		{Name: "Multivitamin Soft Chews", Description: "Daily vitamins for coat shine and steady appetite.", Price: 12500, Quantity: 50, Category: models.CategoryHealthcare, ImageURL: "https://images.unsplash.com/photo-1568640347023-a616a30bc3bd?w=800&q=80", Featured: false},
-		{Name: "First Aid Wound Spray", Description: "Antiseptic spray for minor scrapes after rough play.", Price: 7000, Quantity: 45, Category: models.CategoryHealthcare, ImageURL: "https://images.unsplash.com/photo-1601758124510-52d02ddb7cbd?w=800&q=80", Featured: false},
-		{Name: "Calming Aid Chews", Description: "Travel and fireworks calm support. Soft chews, mild formula.", Price: 13500, Quantity: 36, Category: models.CategoryHealthcare, ImageURL: "https://images.unsplash.com/photo-1583511655826-05700d52f4d9?w=800&q=80", Featured: false},
-
-		// Bedding
-		{Name: "Cedar Nest Orthopedic Bed", Description: "Supportive foam nest with washable cover. Calm corners for deep rest.", Price: 48000, Quantity: 25, Category: models.CategoryBedding, ImageURL: "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=800&q=80", Featured: true},
-		{Name: "Calm Night Blanket", Description: "Weighted-feel fleece throw for crate and couch comfort.", Price: 22000, Quantity: 30, Category: models.CategoryBedding, ImageURL: "https://images.unsplash.com/photo-1561037404-61cd46aa615b?w=800&q=80", Featured: false},
-		{Name: "Cool Mat — Large", Description: "Self-cooling gel mat for hot season naps.", Price: 16500, Quantity: 35, Category: models.CategoryBedding, ImageURL: "https://images.unsplash.com/photo-1601758228041-f3b2795255f1?w=800&q=80", Featured: false},
-		{Name: "Crate Cushion Pad", Description: "Washable crate pad that fits standard medium kennels.", Price: 14000, Quantity: 40, Category: models.CategoryBedding, ImageURL: "https://images.unsplash.com/photo-1583337130417-3346a1be7dee?w=800&q=80", Featured: false},
-		{Name: "Raised Cot Bed", Description: "Elevated mesh cot that keeps air flowing underneath.", Price: 32000, Quantity: 22, Category: models.CategoryBedding, ImageURL: "https://images.unsplash.com/photo-1535294435445-d7249524ef2e?w=800&q=80", Featured: false},
-		{Name: "Puppy Play Pen Mat", Description: "Waterproof play-pen floor mat. Wipe clean after accidents.", Price: 18500, Quantity: 28, Category: models.CategoryBedding, ImageURL: "https://images.unsplash.com/photo-1544568100-847a948585b9?w=800&q=80", Featured: false},
-
-		// Training
-		{Name: "Focus Clicker Kit", Description: "Clicker plus treat pouch for clear, kind training sessions.", Price: 9500, Quantity: 35, Category: models.CategoryTraining, ImageURL: "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&q=80", Featured: false},
-		{Name: "Training Treat Pouch Belt", Description: "Hands-free pouch that clips to any belt or waistband.", Price: 8000, Quantity: 48, Category: models.CategoryTraining, ImageURL: "https://images.unsplash.com/photo-1601758125946-6ec2ef9d6e8a?w=800&q=80", Featured: false},
-		{Name: "Long Line Recall Lead 10m", Description: "Light long line for park recall practice with space to run.", Price: 11500, Quantity: 33, Category: models.CategoryTraining, ImageURL: "https://images.unsplash.com/photo-1601758228041-f3b2795255f1?w=800&q=80", Featured: false},
-		{Name: "Whistle & Lanyard Set", Description: "Silent-style training whistle with adjustable lanyard.", Price: 4500, Quantity: 60, Category: models.CategoryTraining, ImageURL: "https://images.unsplash.com/photo-1558788353-f76d92427f16?w=800&q=80", Featured: false},
-		{Name: "Target Stick Trainer", Description: "Telescopic target stick for shaping tricks and precise cues.", Price: 6500, Quantity: 40, Category: models.CategoryTraining, ImageURL: "https://images.unsplash.com/photo-1615751072497-5f5169febe17?w=800&q=80", Featured: false},
-		{Name: "Puppy Potty Training Pads (20)", Description: "Absorbent pads for indoor housetraining weeks.", Price: 8500, Quantity: 55, Category: models.CategoryTraining, ImageURL: "https://images.unsplash.com/photo-1561037404-61cd46aa615b?w=800&q=80", Featured: false},
-	}
-}
-
 type scannable interface {
 	Scan(dest ...any) error
 }
@@ -310,11 +210,11 @@ type scannable interface {
 func scanProduct(row scannable) (*models.Product, error) {
 	var p models.Product
 	var status, category string
-	var sizes []byte
+	var sizes, flavors []byte
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
 		&category, &p.Size, &sizes, &p.VolumeML, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
-		&p.MinWeightKg,
+		&p.MinWeightKg, &p.MinPackPerCan, &flavors,
 		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
 	)
@@ -323,6 +223,11 @@ func scanProduct(row scannable) (*models.Product, error) {
 	}
 	if err := json.Unmarshal(sizes, &p.Sizes); err != nil {
 		return nil, err
+	}
+	if len(flavors) > 0 {
+		if err := json.Unmarshal(flavors, &p.Flavors); err != nil {
+			return nil, err
+		}
 	}
 	p.ProductStatus = models.ProductStatus(status)
 	p.Category = models.PetCategory(category)
@@ -372,6 +277,7 @@ type ProductInput struct {
 	Size          string
 	VolumeML      int
 	Sizes         []models.ProductSize
+	Flavors       []string
 	Price         float64
 	Quantity      int
 	WeightStockKg float64
@@ -432,20 +338,7 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 		}
 	}
 
-	if in.Sizes == nil {
-		in.Sizes = []models.ProductSize{}
-	}
-	sizes, err := json.Marshal(in.Sizes)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3 WHERE id = $1`, id, sizes, in.VolumeML); err != nil {
-		return nil, err
-	}
-	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
-		return nil, err
-	}
-	if err := s.replaceWeights(ctx, tx, id, in.Weights); err != nil {
+	if err := s.saveVariants(ctx, tx, id, in); err != nil {
 		return nil, err
 	}
 
@@ -531,20 +424,7 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 		}
 	}
 
-	if in.Sizes == nil {
-		in.Sizes = []models.ProductSize{}
-	}
-	sizes, err := json.Marshal(in.Sizes)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3 WHERE id = $1`, id, sizes, in.VolumeML); err != nil {
-		return nil, err
-	}
-	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
-		return nil, err
-	}
-	if err := s.replaceWeights(ctx, tx, id, in.Weights); err != nil {
+	if err := s.saveVariants(ctx, tx, id, in); err != nil {
 		return nil, err
 	}
 
@@ -556,6 +436,30 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 
 func newImageID() string {
 	return uuid.NewString()
+}
+
+func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string, in ProductInput) error {
+	if in.Sizes == nil {
+		in.Sizes = []models.ProductSize{}
+	}
+	if in.Flavors == nil {
+		in.Flavors = []string{}
+	}
+	sizes, err := json.Marshal(in.Sizes)
+	if err != nil {
+		return err
+	}
+	flavors, err := json.Marshal(in.Flavors)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, flavors = $4 WHERE id = $1`, id, sizes, in.VolumeML, flavors); err != nil {
+		return err
+	}
+	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
+		return err
+	}
+	return s.replaceWeights(ctx, tx, id, in.Weights)
 }
 
 // execer and queryExecer are satisfied by both *pgxpool.Pool and *pgx.Tx.
@@ -839,6 +743,24 @@ func normalizeProductInput(in *ProductInput) {
 	if !in.Category.SupportsCans() {
 		in.Packs = nil
 	}
+	if !in.Category.SupportsFlavors() {
+		in.Flavors = nil
+	}
+	seenFlavor := map[string]bool{}
+	var flavors []string
+	for _, f := range in.Flavors {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		key := strings.ToLower(f)
+		if seenFlavor[key] {
+			continue
+		}
+		seenFlavor[key] = true
+		flavors = append(flavors, f)
+	}
+	in.Flavors = flavors
 	if len(in.Sizes) > 0 {
 		in.Size = ""
 		in.Quantity = 0
@@ -892,7 +814,7 @@ func validateProductInput(in ProductInput) error {
 	if in.Category == models.CategoryTickSpray && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
 		return fmt.Errorf("tick spray volume must be between 1 and 1,000,000 ml")
 	}
-	if in.Category.SupportsSizes() && in.Size == "" && len(in.Sizes) == 0 {
+	if in.Category.RequiresSizes() && in.Size == "" && len(in.Sizes) == 0 {
 		return fmt.Errorf("add at least one size")
 	}
 	if len([]rune(in.Size)) > 120 {
@@ -913,6 +835,15 @@ func validateProductInput(in ProductInput) error {
 		}
 		if math.IsNaN(size.Price) || math.IsInf(size.Price, 0) || size.Price < 0 || size.Price > 99999999.99 {
 			return fmt.Errorf("size price must be between 0 and 99,999,999.99")
+		}
+	}
+	if len(in.Flavors) > 20 {
+		return fmt.Errorf("you can add up to 20 flavours")
+	}
+	for _, f := range in.Flavors {
+		n := len([]rune(f))
+		if n < 1 || n > 40 {
+			return fmt.Errorf("each flavour needs a name of 1–40 characters")
 		}
 	}
 	seenCans := make(map[int]bool, len(in.Packs))
