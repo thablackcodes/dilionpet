@@ -601,13 +601,30 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		}
 	}
 	volumeML := 0
-	if category == models.CategoryTickSpray {
+	if category.SupportsVolume() {
 		value, err := strconv.Atoi(strings.TrimSpace(r.FormValue("volume_ml")))
 		if err != nil || value <= 0 || value > 1000000 {
-			return services.ProductInput{}, "tick spray volume must be a whole number between 1 and 1,000,000 ml"
+			return services.ProductInput{}, "volume must be a whole number between 1 and 1,000,000 ml"
 		}
 		volumeML = value
 	}
+	var flavors []string
+	if category.SupportsFlavors() {
+		seen := map[string]bool{}
+		for _, raw := range r.Form["flavor"] {
+			name := strings.TrimSpace(raw)
+			if name == "" {
+				continue
+			}
+			key := strings.ToLower(name)
+			if seen[key] {
+				return services.ProductInput{}, "each flavour must be unique"
+			}
+			seen[key] = true
+			flavors = append(flavors, name)
+		}
+	}
+
 	var sizes []models.ProductSize
 	if category.SupportsSizes() {
 		labels, prices, stocks := r.Form["size_label"], r.Form["size_price"], r.Form["size_quantity"]
@@ -672,6 +689,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Name:          strings.TrimSpace(r.FormValue("name")),
 		Description:   strings.TrimSpace(r.FormValue("description")),
 		Sizes:         sizes,
+		Flavors:       flavors,
 		VolumeML:      volumeML,
 		Price:         price,
 		Quantity:      qty,
@@ -696,6 +714,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Description:   in.Description,
 		Size:          in.Size,
 		Sizes:         in.Sizes,
+		Flavors:       in.Flavors,
 		VolumeML:      in.VolumeML,
 		Price:         in.Price,
 		Quantity:      in.Quantity,
