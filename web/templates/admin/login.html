@@ -2,9 +2,10 @@
 {{template "admin-shell-start" .}}
 <main class="admin-login">
   <div class="admin-login-card">
-    <img class="admin-login-logo" src="/static/img/logo.png" alt="" width="64" height="64">
+    <img class="admin-login-logo" src="/static/img/logo.png?v=1" alt="" width="64" height="64">
     <p class="admin-kicker">DPK Petstore</p>
-    <h1>Admin login</h1>
+    <h1>Staff sign in</h1>
+    <p class="admin-login-lede">Orders, stock, and the shelf — same logbook as the shop floor.</p>
     {{if .Error}}<p class="admin-error" role="alert">{{.Error}}</p>{{end}}
     <form method="post" action="/admin/login" class="admin-form">
       <label>
