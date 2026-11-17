@@ -45,10 +45,6 @@ func main() {
 	}
 
 	products := services.NewProductService(pool)
-	if err := products.SeedIfEmpty(ctx); err != nil {
-		logger.Error("seed", "err", err)
-		os.Exit(1)
-	}
 
 	carts := services.NewCartService(pool, cfg.CartTTL)
 	orders := services.NewOrderService(pool)
