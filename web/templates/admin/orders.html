@@ -28,10 +28,10 @@
       <div class="admin-mobile-card-body">
         <div class="admin-mobile-card-top">
           <code>{{.Reference}}</code>
-          <span class="pill">{{orderLabel .Status}}</span>
+          <span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span>
         </div>
         <h3>{{.CustomerName}}</h3>
-        <p class="muted">{{fmtTime .PlacedAt}} · {{money .TotalAmount}} · {{payLabel .PaymentStatus}}</p>
+        <p class="muted">{{fmtTime .PlacedAt}} · {{money .TotalAmount}} · <span class="pill {{payClass .PaymentStatus}}">{{payLabel .PaymentStatus}}</span></p>
         <p><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></p>
         <p class="admin-address">{{.DeliveryAddress}}</p>
         <div class="admin-mobile-actions">
@@ -64,8 +64,8 @@
           <td><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></td>
           <td class="admin-address">{{.DeliveryAddress}}</td>
           <td>{{money .TotalAmount}}</td>
-          <td><span class="pill">{{orderLabel .Status}}</span></td>
-          <td><span class="pill">{{payLabel .PaymentStatus}}</span></td>
+          <td><span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span></td>
+          <td><span class="pill {{payClass .PaymentStatus}}">{{payLabel .PaymentStatus}}</span></td>
           <td><a href="/admin/orders/{{.Reference}}">Open</a></td>
         </tr>
         {{else}}
