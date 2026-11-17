@@ -4,151 +4,52 @@
 
 <main class="shop-page">
   <header class="page-banner shop-page-banner">
-    <div class="page-banner-inner shop-banner-inner">
+    <div class="page-banner-inner shop-banner-inner{{if .ShopGroup.Tone}} shop-banner-{{.ShopGroup.Tone}}{{end}}">
       <div class="shop-banner-copy">
-        <p class="shop-kicker">For paws, claws &amp; all</p>
-        <h1>Good things for <em>every</em> pet.</h1>
-        <p class="lede">Food, play, comfort, and everyday care for the animals who make a house feel like home.</p>
+        <p class="shop-kicker">{{.ShopGroup.Kicker}}</p>
+        <h1>{{.ShopGroup.Title}}{{if .ShopGroup.Emph}} <em>{{.ShopGroup.Emph}}</em>{{end}}</h1>
+        <p class="lede">{{.ShopGroup.Lede}}</p>
         <div class="shop-banner-actions">
-          <a class="btn btn-primary" href="/shop?category=FOOD">Browse food <span aria-hidden="true">→</span></a>
+          {{if .ShopGroup.CTA}}<a class="btn btn-primary" href="{{.ShopGroup.CTAHref}}">{{.ShopGroup.CTA}} <span aria-hidden="true">→</span></a>{{end}}
           <a class="shop-tips-link" href="/tips">Looking for care tips? <span aria-hidden="true">→</span></a>
         </div>
       </div>
       <div class="shop-banner-art" aria-hidden="true">
         <span class="shop-banner-paw">🐾</span>
-        <span class="shop-banner-sticker">Made for<br>their good days</span>
+        <span class="shop-banner-sticker">{{.ShopGroup.Sticker}}</span>
         <span class="shop-banner-star">✦</span>
       </div>
     </div>
   </header>
 
-  <nav class="category-bar category-bar-shop" aria-label="Shop by category">
-    <a href="/shop" class="{{if not .Filter.Category}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="8"/><path d="M16 10v12M10 16h12"/></svg>
-      </span>
-      <span class="cat-label">All</span>
-    </a>
-    <a href="/shop?category=FOOD" class="{{if eq .Filter.Category "FOOD"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <ellipse cx="16" cy="20" rx="10" ry="5"/>
-          <path d="M6 20v-4c0-2.5 4.5-4.5 10-4.5s10 2 10 4.5v4"/>
-          <path d="M11 14.5V11M21 14.5V11"/>
-        </svg>
-      </span>
-      <span class="cat-label">Food &amp; Treats</span>
-    </a>
-    <a href="/shop?category=TOYS" class="{{if eq .Filter.Category "TOYS"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11.5 14c-2.2 0-4 1.3-4 3s1.8 3 4 3c1.1 0 2-.4 2.7-1.1l6.2-6.2c.7-.7 1.1-1.6 1.1-2.7 0-2.2 1.3-4 3-4s3 1.8 3 4c0 1.1-.4 2-1.1 2.7l-6.2 6.2c-.7.7-1.6 1.1-2.7 1.1-2.2 0-4-1.3-4-3"/>
-        </svg>
-      </span>
-      <span class="cat-label">Toys &amp; Playtime</span>
-    </a>
-    <a href="/shop?category=GROOMING" class="{{if eq .Filter.Category "GROOMING"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13 5h6v5h-6z"/>
-          <path d="M14 10h4v14a2 2 0 0 1-2 2h0a2 2 0 0 1-2-2V10z"/>
-          <path d="M14 15h4"/>
-        </svg>
-      </span>
-      <span class="cat-label">Grooming Kit</span>
-    </a>
-    <a href="/shop?category=BEDDING" class="{{if eq .Filter.Category "BEDDING"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 22V13a2 2 0 0 1 2-2h8a5 5 0 0 1 5 5v6"/>
-          <path d="M5 18h22v5H5z"/>
-          <path d="M20 15h5a2 2 0 0 1 2 2v1"/>
-        </svg>
-      </span>
-      <span class="cat-label">Beds &amp; Furniture</span>
-    </a>
-    <a href="/shop?category=ACCESSORIES" class="{{if eq .Filter.Category "ACCESSORIES"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="16" cy="16" r="8"/>
-          <circle cx="16" cy="16" r="3.5"/>
-        </svg>
-      </span>
-      <span class="cat-label">Accessories &amp; Collars</span>
-    </a>
-    <a href="/shop?category=HEALTHCARE" class="{{if eq .Filter.Category "HEALTHCARE"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16 26s-8-5-8-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-8 12-8 12z"/>
-        </svg>
-      </span>
-      <span class="cat-label">Health &amp; Wellness</span>
-    </a>
-    <a href="/shop?category=SUPPLEMENT" class="{{if eq .Filter.Category "SUPPLEMENT"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="11" y="6" width="10" height="20" rx="5"/></svg>
-      </span>
-      <span class="cat-label">Supplement</span>
-    </a>
-    <a href="/shop?category=MULTIVITAMIN" class="{{if eq .Filter.Category "MULTIVITAMIN"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12h8l1 14H11z"/><path d="M13 12V9a3 3 0 0 1 6 0v3"/></svg>
-      </span>
-      <span class="cat-label">Multivitamin</span>
-    </a>
-    <a href="/shop?category=TICK_TABLET" class="{{if eq .Filter.Category "TICK_TABLET"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="8" y="11" width="16" height="10" rx="5"/><path d="M16 11v10" stroke-linecap="round"/></svg>
-      </span>
-      <span class="cat-label">Tick tablet</span>
-    </a>
-    <a href="/shop?category=TICK_SPRAY" class="{{if eq .Filter.Category "TICK_SPRAY"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 13h6l1 13H12z"/><path d="M14 13V9h4v4"/><path d="M20 8l3-2"/></svg>
-      </span>
-      <span class="cat-label">Tick spray</span>
-    </a>
-    <a href="/shop?category=SPONGE" class="{{if eq .Filter.Category "SPONGE"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="6" y="11" width="20" height="12" rx="4"/><path d="M10 15h.01M16 15h.01M22 15h.01M13 19h.01M19 19h.01"/></svg>
-      </span>
-      <span class="cat-label">Sponge</span>
-    </a>
-    <a href="/shop?category=CANNED_FOOD" class="{{if eq .Filter.Category "CANNED_FOOD"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="9" y="7" width="14" height="18" rx="2"/><path d="M9 11h14M9 21h14"/></svg>
-      </span>
-      <span class="cat-label">Canned food</span>
-    </a>
-    <a href="/shop?category=DRY_FOOD" class="{{if eq .Filter.Category "DRY_FOOD"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M10 10h12l2 16H8z"/><path d="M12 10V8h8v2"/></svg>
-      </span>
-      <span class="cat-label">Dry food</span>
-    </a>
-    <a href="/shop?category=DOG_CARRIER" class="{{if eq .Filter.Category "DOG_CARRIER"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="6" y="12" width="16" height="12" rx="2"/><path d="M22 16h4v6h-4"/><path d="M10 12V9h8v3"/></svg>
-      </span>
-      <span class="cat-label">Dogs carrier</span>
-    </a>
-    <a href="/shop?category=CAGES" class="{{if eq .Filter.Category "CAGES"}}is-active{{end}}">
-      <span class="cat-icon" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="8" width="20" height="16" rx="1"/><path d="M6 13h20M6 18h20M12 8v16M20 8v16"/></svg>
-      </span>
-      <span class="cat-label">Cages</span>
-    </a>
-    <a href="/shop?category=CAT_LITTER_SAND" class="{{if eq .Filter.Category "CAT_LITTER_SAND"}}is-active{{end}}"><span class="cat-icon" aria-hidden="true">🐈</span><span class="cat-label">Cat litter sand</span></a>
-    <a href="/shop?category=CAT_LITTER_BOX" class="{{if eq .Filter.Category "CAT_LITTER_BOX"}}is-active{{end}}"><span class="cat-icon" aria-hidden="true">🧺</span><span class="cat-label">Cat litter box</span></a>
-    <a href="/shop?category=CAT_ACCESSORIES" class="{{if eq .Filter.Category "CAT_ACCESSORIES"}}is-active{{end}}"><span class="cat-icon" aria-hidden="true">🐾</span><span class="cat-label">Cat accessories</span></a>
-    <a href="/shop?category=CAT_DRY_FOOD" class="{{if eq .Filter.Category "CAT_DRY_FOOD"}}is-active{{end}}"><span class="cat-icon" aria-hidden="true">🥣</span><span class="cat-label">Cat dry food</span></a>
-    <a href="/shop?category=CAT_CANNED_FOOD" class="{{if eq .Filter.Category "CAT_CANNED_FOOD"}}is-active{{end}}"><span class="cat-icon" aria-hidden="true">🥫</span><span class="cat-label">Cat canned food</span></a>
-    <a href="/shop?category=DENTAL_CARE" class="{{if eq .Filter.Category "DENTAL_CARE"}}is-active{{end}}"><span class="cat-icon" aria-hidden="true">🦷</span><span class="cat-label">Dental care</span></a>
+  {{template "shop-groups" .}}
+
+  {{if gt (len .ShopGroup.Categories) 1}}
+  <nav class="shop-subcats" aria-label="{{.ShopGroup.Label}} types">
+    <a href="/shop?group={{.ShopGroup.ID}}" class="{{if not .Filter.Category}}is-active{{end}}">All {{.ShopGroup.Label | lower}}</a>
+    {{range .ShopGroup.Categories}}
+    <a href="/shop?category={{.}}" class="{{if eq $.Filter.Category (printf "%s" .)}}is-active{{end}}">{{categoryLabel .}}</a>
+    {{end}}
   </nav>
+  {{end}}
 
   <div class="page shop-layout">
     {{if .Filter.Search}}
     <p class="search-chip">Results for “{{.Filter.Search}}” · <a href="/shop">Clear</a></p>
+    {{end}}
+
+    {{if .Featured}}
+    <section class="shop-week">
+      <div class="shop-week-head">
+        <p class="shop-kicker">This week on the shelf</p>
+        <h2>What we’re putting in bags</h2>
+      </div>
+      <div class="product-grid product-grid-week">
+        {{range .Featured}}
+          {{template "product-card" .}}
+        {{end}}
+      </div>
+    </section>
     {{end}}
 
     <div class="shop-loading-bar">
