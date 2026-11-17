@@ -132,14 +132,18 @@
   const variants = document.querySelector("[data-variants]");
   if (variants) {
     const category = document.querySelector("[data-category-select]");
-    const supportsSizes = () => category?.selectedOptions[0]?.dataset.sizeOptions === "true";
+    const optionData = () => category?.selectedOptions[0]?.dataset || {};
+    const supportsSizes = () => optionData().sizeOptions === "true";
+    const requiresSizes = () => optionData().sizeRequired === "true";
+    const accessorySizing = () => optionData().sizeKind === "accessory";
     const volumeSection = document.querySelector("[data-volume-section]");
     const volumeInput = document.querySelector("[data-volume-input]");
-    const supportsWeights = () => category?.selectedOptions[0]?.dataset.weightOptions === "true";
-    const supportsCans = () => category?.selectedOptions[0]?.dataset.canOptions === "true";
+    const supportsWeights = () => optionData().weightOptions === "true";
+    const supportsCans = () => optionData().canOptions === "true";
     const sizesSection = variants.querySelector('[data-variant-section="sizes"]');
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
     const cansSection = variants.querySelector('[data-variant-section="cans"]');
+    const flavorsSection = variants.querySelector('[data-variant-section="flavors"]');
     const baseFields = document.querySelector("[data-base-fields]");
     const unitPriceField = document.querySelector("[data-unit-price-field]");
     const stockField = document.querySelector("[data-stock-field]");
@@ -157,14 +161,62 @@
       });
     }
 
+    function naira(n) {
+      const v = Math.round(Number(n) || 0);
+      const neg = v < 0;
+      const s = String(Math.abs(v));
+      let out = "₦";
+      for (let i = 0; i < s.length; i++) {
+        if (i > 0 && (s.length - i) % 3 === 0) out += ",";
+        out += s[i];
+      }
+      return neg ? "-" + out : out;
+    }
+
+    function syncPerCan() {
+      cansSection?.querySelectorAll(".admin-variant-row").forEach((row) => {
+        const el = row.querySelector("[data-per-can]");
+        if (!el) return;
+        const cans = parseInt(row.querySelector('[name="pack_cans"]')?.value, 10);
+        const price = parseFloat(row.querySelector('[name="pack_price"]')?.value);
+        if (!cans || cans < 1 || Number.isNaN(price) || price < 0) {
+          el.textContent = "Price per can shows here";
+          return;
+        }
+        el.textContent = naira(price / cans) + " / can";
+      });
+    }
+
+    function syncSizeCopy() {
+      const accessory = accessorySizing();
+      const legend = sizesSection?.querySelector("[data-size-legend]");
+      const hint = sizesSection?.querySelector("[data-size-hint]");
+      const empty = sizesSection?.querySelector('[data-variant-empty="sizes"]');
+      if (legend) legend.textContent = accessory ? "Sizes (optional)" : "Product sizes";
+      if (hint) {
+        hint.textContent = accessory
+          ? "Add options only when this item comes in more than one size. Use millimetres for chains (3 mm, 4 mm) or clothing sizes (M, L, XL). Each option has its own price and stock. Leave this empty for one-size items."
+          : "Add each size with its own price and stock. Customers choose a size before adding to cart.";
+      }
+      if (empty && !sizesSection.querySelector(".admin-variant-row")) {
+        empty.textContent = requiresSizes() ? "Add at least one size." : "No sizes yet — the unit price above is used.";
+      }
+      const placeholder = accessory ? "e.g. 3 mm or XL" : "e.g. Medium · 90 × 60 cm";
+      sizesSection?.querySelectorAll('[name="size_label"]').forEach((input) => {
+        input.placeholder = placeholder;
+      });
+      const templateInput = variants.querySelector('[data-variant-template="sizes"] [name="size_label"]');
+      if (templateInput) templateInput.placeholder = placeholder;
+    }
+
     function syncFields() {
       const canned = supportsCans();
-      const hasSizes = supportsSizes();
+      const hasSizeRows = supportsSizes() && sizesSection.querySelectorAll(".admin-variant-row").length > 0;
       const hasWeights = supportsWeights() && weightSection.querySelectorAll(".admin-variant-row").length > 0;
-      const derivedPrice = hasWeights || hasSizes;
-      if (baseFields) baseFields.hidden = hasSizes;
+      const derivedPrice = hasWeights || hasSizeRows;
+      if (baseFields) baseFields.hidden = hasSizeRows;
       showSection(unitPriceField, !derivedPrice);
-      showSection(stockField, !hasSizes);
+      showSection(stockField, !hasSizeRows);
       if (priceLabel) priceLabel.textContent = canned ? "Single can price (₦)" : "Price per unit (₦)";
       if (priceHint) {
         priceHint.hidden = derivedPrice;
@@ -176,27 +228,30 @@
         stockInput.inputMode = hasWeights ? "decimal" : "numeric";
       }
       if (stockHint) {
-        stockHint.hidden = hasSizes;
+        stockHint.hidden = hasSizeRows;
         stockHint.textContent = canned
           ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
           : hasWeights
             ? "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
             : "Enter how many units you have in stock.";
       }
+      syncPerCan();
     }
 
     function syncCategory() {
       const canned = supportsCans();
       const hasSizes = supportsSizes();
-      const hasVolume = category?.value === "TICK_SPRAY";
+      const hasVolume = category?.value === "TICK_SPRAY" || category?.value === "PET_SHAMPOO";
       showSection(volumeSection, hasVolume);
       if (volumeInput) volumeInput.required = hasVolume;
       showSection(weightSection, supportsWeights());
       showSection(cansSection, canned);
+      showSection(flavorsSection, canned);
       showSection(sizesSection, hasSizes);
-      if (hasSizes && !sizesSection.querySelector(".admin-variant-row")) {
+      if (hasSizes && requiresSizes() && !sizesSection.querySelector(".admin-variant-row")) {
         sizesSection.querySelector('[data-variant-rows="sizes"]').appendChild(variants.querySelector('[data-variant-template="sizes"]').content.firstElementChild.cloneNode(true));
       }
+      syncSizeCopy();
       updateEmpty();
       syncFields();
     }
