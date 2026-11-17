@@ -50,6 +50,8 @@ type pageData struct {
 	Product         *models.Product
 	Order           *models.Order
 	Filter          models.ProductFilter
+	ShopGroup       models.ShopGroup
+	Featured        []models.Product
 	Categories      []models.PetCategory
 	Total           int
 	TotalPages      int
@@ -178,6 +180,9 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		"categoryLabel": func(c models.PetCategory) string {
 			return c.Label()
 		},
+		"shopGroups": func() []models.ShopGroup {
+			return models.ShopGroups()
+		},
 		"stockLabel": func(s models.ProductStatus) string {
 			return s.Label()
 		},
@@ -186,6 +191,28 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		},
 		"payLabel": func(s models.PaymentStatus) string {
 			return s.Label()
+		},
+		"statusClass": func(s models.OrderStatus) string {
+			switch s {
+			case models.OrderAccepted:
+				return "pill-accepted"
+			case models.OrderInTransit:
+				return "pill-transit"
+			case models.OrderDelivered:
+				return "pill-done"
+			default:
+				return "pill-pending"
+			}
+		},
+		"payClass": func(s models.PaymentStatus) string {
+			switch s {
+			case models.PaymentPaid:
+				return "pill-ok"
+			case models.PaymentRefunded:
+				return "pill-oos"
+			default:
+				return "pill-unpaid"
+			}
 		},
 		"orderStep": func(current models.OrderStatus, step string) string {
 			order := []models.OrderStatus{
@@ -327,11 +354,31 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		from = (f.Page-1)*f.PerPage + 1
 		to = from + len(products) - 1
 	}
+	group := models.ShopGroupAll()
+	if f.Category != "" {
+		if g := models.ShopGroupForCategory(f.Category); g.ID != "" {
+			group = g
+		}
+	} else if f.Group != "" {
+		if g := models.ShopGroupByID(f.Group); g.ID != "" {
+			group = g
+		}
+	}
+	var featured []models.Product
+	if f.Search == "" && f.Category == "" && f.Group == "" {
+		featured, err = h.Products.Featured(r.Context(), 4)
+		if err != nil {
+			h.Logger.Error("shop featured", "err", err)
+			featured = nil
+		}
+	}
 	data := pageData{
 		Title:      "Shop — DPK Petstore",
 		ActiveNav:  "shop",
 		Products:   products,
 		Filter:     f,
+		ShopGroup:  group,
+		Featured:   featured,
 		Total:      total,
 		TotalPages: page.TotalPages(total),
 		FromItem:   from,
@@ -673,11 +720,23 @@ func (h *Handlers) OrderLookup(w http.ResponseWriter, r *http.Request) {
 func parseFilter(r *http.Request) models.ProductFilter {
 	q := r.URL.Query()
 	page := pagination.Parse(q, "per_page", 15, 48)
+	category := q.Get("category")
+	groupID := q.Get("group")
 	f := models.ProductFilter{
-		Category: q.Get("category"),
+		Category: category,
 		Search:   strings.TrimSpace(q.Get("q")),
 		Page:     page.Number,
 		PerPage:  page.Limit,
+	}
+	if category != "" {
+		if g := models.ShopGroupForCategory(category); g.ID != "" {
+			f.Group = g.ID
+		}
+	} else if groupID != "" {
+		if g := models.ShopGroupByID(groupID); g.ID != "" {
+			f.Group = g.ID
+			f.GroupCategories = g.CategoryStrings()
+		}
 	}
 	if min := q.Get("min_price"); min != "" {
 		if v, err := strconv.ParseFloat(min, 64); err == nil {
@@ -699,6 +758,8 @@ func buildShopQuery(f models.ProductFilter, page int) string {
 	}
 	if f.Category != "" {
 		q.Set("category", f.Category)
+	} else if f.Group != "" {
+		q.Set("group", f.Group)
 	}
 	if f.Search != "" {
 		q.Set("q", f.Search)
