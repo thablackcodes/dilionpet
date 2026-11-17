@@ -1,0 +1,34 @@
+{{define "shop-groups"}}
+<nav class="category-bar{{if eq .ActiveNav "shop"}} category-bar-shop{{end}}" aria-label="Shop by category">
+  {{if eq .ActiveNav "shop"}}
+  <a href="/shop" class="{{if not .ShopGroup.ID}}is-active{{end}}">
+    <span class="cat-icon" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="16" cy="16" r="8"/><path d="M16 10v12M10 16h12"/></svg>
+    </span>
+    <span class="cat-label">All</span>
+  </a>
+  {{end}}
+  {{range shopGroups}}
+  <a href="/shop?group={{.ID}}" class="{{if eq $.ShopGroup.ID .ID}}is-active{{end}}">
+    <span class="cat-icon" aria-hidden="true">
+      {{if eq .ID "food"}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="16" cy="20" rx="10" ry="5"/><path d="M6 20v-4c0-2.5 4.5-4.5 10-4.5s10 2 10 4.5v4"/><path d="M11 14.5V11M21 14.5V11"/></svg>
+      {{else if eq .ID "toys"}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 14c-2.2 0-4 1.3-4 3s1.8 3 4 3c1.1 0 2-.4 2.7-1.1l6.2-6.2c.7-.7 1.1-1.6 1.1-2.7 0-2.2 1.3-4 3-4s3 1.8 3 4c0 1.1-.4 2-1.1 2.7l-6.2 6.2c-.7.7-1.6 1.1-2.7 1.1-2.2 0-4-1.3-4-3"/></svg>
+      {{else if eq .ID "beds"}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V13a2 2 0 0 1 2-2h8a5 5 0 0 1 5 5v6"/><path d="M5 18h22v5H5z"/><path d="M20 15h5a2 2 0 0 1 2 2v1"/></svg>
+      {{else if eq .ID "accessories"}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="8"/><circle cx="16" cy="16" r="3.5"/></svg>
+      {{else if eq .ID "health"}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 26s-8-5-8-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-8 12-8 12z"/></svg>
+      {{else if eq .ID "cats"}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="13" r="2.2"/><circle cx="21" cy="13" r="2.2"/><circle cx="16" cy="18" r="5"/><path d="M13.5 20.5c.7.8 1.6 1.2 2.5 1.2s1.8-.4 2.5-1.2"/></svg>
+      {{else}}
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="8" width="20" height="16" rx="1"/><path d="M6 13h20M6 18h20M12 8v16M20 8v16"/></svg>
+      {{end}}
+    </span>
+    <span class="cat-label">{{.Label}}</span>
+  </a>
+  {{end}}
+</nav>
+{{end}}

@@ -1,0 +1,5 @@
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS flavors JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+ALTER TABLE order_items
+    ADD COLUMN IF NOT EXISTS flavor TEXT NOT NULL DEFAULT '';
