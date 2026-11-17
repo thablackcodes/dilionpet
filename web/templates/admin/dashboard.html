@@ -16,7 +16,7 @@
       <strong>{{.Stats.PendingOrders}}</strong>
       <span>Pending orders</span>
     </div>
-    <div class="admin-stat {{if gt .Stats.UnpaidOrders 0}}is-warn{{end}}">
+    <div class="admin-stat {{if gt .Stats.UnpaidOrders 0}}is-alert{{end}}">
       <strong>{{.Stats.UnpaidOrders}}</strong>
       <span>Unpaid</span>
     </div>
@@ -24,7 +24,7 @@
       <strong>{{.Stats.PaidOrders}}</strong>
       <span>Paid orders</span>
     </div>
-    <div class="admin-stat">
+    <div class="admin-stat is-money">
       <strong>{{money .Stats.PaidRevenue}}</strong>
       <span>Paid revenue</span>
     </div>
@@ -84,8 +84,8 @@
               <td><code>{{.Reference}}</code></td>
               <td>{{.CustomerName}}<br><span class="muted">{{.CustomerEmail}}</span></td>
               <td>{{money .TotalAmount}}</td>
-              <td><span class="pill">{{orderLabel .Status}}</span></td>
-              <td><span class="pill">{{payLabel .PaymentStatus}}</span></td>
+              <td><span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span></td>
+              <td><span class="pill {{payClass .PaymentStatus}}">{{payLabel .PaymentStatus}}</span></td>
               <td><a href="/admin/orders/{{.Reference}}">Open</a></td>
             </tr>
             {{end}}
@@ -98,10 +98,10 @@
           <div class="admin-mobile-card-body">
             <div class="admin-mobile-card-top">
               <code>{{.Reference}}</code>
-              <span class="pill">{{orderLabel .Status}}</span>
+              <span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span>
             </div>
             <h3>{{.CustomerName}}</h3>
-            <p class="muted">{{money .TotalAmount}} · {{payLabel .PaymentStatus}}</p>
+            <p class="muted">{{money .TotalAmount}} · <span class="pill {{payClass .PaymentStatus}}">{{payLabel .PaymentStatus}}</span></p>
             <div class="admin-mobile-actions">
               <a class="admin-btn" href="/admin/orders/{{.Reference}}">Open</a>
             </div>
