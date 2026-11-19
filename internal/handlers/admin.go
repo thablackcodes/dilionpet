@@ -36,26 +36,29 @@ func adminCfg(r *http.Request) *config.Config {
 }
 
 type adminData struct {
-	Title         string
-	Active        string
-	Flash         string
-	Error         string
-	Products      []models.Product
-	Product       *models.Product
-	Orders        []models.Order
-	Order         *models.Order
-	Filter        models.ProductFilter
-	OrderFilter   services.AdminOrderFilter
-	Categories    []models.PetCategory
-	Statuses      []models.ProductStatus
-	OrderStatuses []models.OrderStatus
-	PayStatuses   []models.PaymentStatus
-	Total         int
-	TotalPages    int
-	Page          int
-	Stats         adminStats
-	FormEmail     string
-	Contact       models.ContactInfo
+	Title          string
+	Active         string
+	Flash          string
+	Error          string
+	Products       []models.Product
+	Product        *models.Product
+	Orders         []models.Order
+	Order          *models.Order
+	Filter         models.ProductFilter
+	OrderFilter    services.AdminOrderFilter
+	Categories     []models.PetCategory
+	ShopGroups     []models.ShopGroup
+	CategoryGroup  string
+	CustomCategory string
+	Statuses       []models.ProductStatus
+	OrderStatuses  []models.OrderStatus
+	PayStatuses    []models.PaymentStatus
+	Total          int
+	TotalPages     int
+	Page           int
+	Stats          adminStats
+	FormEmail      string
+	Contact        models.ContactInfo
 }
 
 type dayBar struct {
@@ -85,7 +88,18 @@ type adminStats struct {
 }
 
 func (h *Handlers) adminRender(w http.ResponseWriter, r *http.Request, name string, data adminData) {
-	data.Categories = models.AllCategories()
+	categories := models.AllCategories()
+	if groups, err := h.Products.CategoryGroups(r.Context()); err != nil {
+		h.Logger.Error("admin category groups", "err", err)
+	} else if len(groups) > 0 {
+		extra := make([]string, 0, len(groups))
+		for category := range groups {
+			extra = append(extra, category)
+		}
+		categories = models.CategoriesWithExtra(categories, extra)
+	}
+	data.Categories = categories
+	data.ShopGroups = models.ShopGroups()
 	data.Statuses = []models.ProductStatus{
 		models.StatusAvailable, models.StatusOutOfStock, models.StatusSold,
 	}
@@ -317,23 +331,28 @@ func (h *Handlers) AdminProductCreate(w http.ResponseWriter, r *http.Request) {
 	in, errMsg := parseProductForm(h, r)
 	if errMsg != "" {
 		h.adminRender(w, r, "admin-product-form.html", adminData{
-			Title:   "New product — Admin",
-			Active:  "products",
-			Product: productFromInput(in),
-			Error:   errMsg,
+			Title:          "New product — Admin",
+			Active:         "products",
+			Product:        productFromInput(in),
+			CategoryGroup:  in.CategoryGroup,
+			CustomCategory: customCategoryFor(in.Category),
+			Error:          errMsg,
 		})
 		return
 	}
 	p, err := h.Products.Create(r.Context(), in)
 	if err != nil {
 		h.adminRender(w, r, "admin-product-form.html", adminData{
-			Title:   "New product — Admin",
-			Active:  "products",
-			Product: productFromInput(in),
-			Error:   productSaveError(err),
+			Title:          "New product — Admin",
+			Active:         "products",
+			Product:        productFromInput(in),
+			CategoryGroup:  in.CategoryGroup,
+			CustomCategory: customCategoryFor(in.Category),
+			Error:          productSaveError(err),
 		})
 		return
 	}
+	h.saveCategoryGroup(r, in)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Created "+p.Name), http.StatusSeeOther)
 }
 
@@ -369,9 +388,11 @@ func (h *Handlers) AdminProductEdit(w http.ResponseWriter, r *http.Request) {
 		p.WeightStockKg = float64(p.Quantity)
 	}
 	h.adminRender(w, r, "admin-product-form.html", adminData{
-		Title:   "Edit product — Admin",
-		Active:  "products",
-		Product: p,
+		Title:          "Edit product — Admin",
+		Active:         "products",
+		Product:        p,
+		CategoryGroup:  h.categoryGroupFor(r, p.Category),
+		CustomCategory: customCategoryFor(p.Category),
 	})
 }
 
@@ -380,20 +401,24 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 	in, errMsg := parseProductForm(h, r)
 	if errMsg != "" {
 		h.adminRender(w, r, "admin-product-form.html", adminData{
-			Title:   "Edit product — Admin",
-			Active:  "products",
-			Product: h.productFormSnapshot(r.Context(), id, in),
-			Error:   errMsg,
+			Title:          "Edit product — Admin",
+			Active:         "products",
+			Product:        h.productFormSnapshot(r.Context(), id, in),
+			CategoryGroup:  in.CategoryGroup,
+			CustomCategory: customCategoryFor(in.Category),
+			Error:          errMsg,
 		})
 		return
 	}
 	p, err := h.Products.Update(r.Context(), id, in)
 	if err != nil {
 		h.adminRender(w, r, "admin-product-form.html", adminData{
-			Title:   "Edit product — Admin",
-			Active:  "products",
-			Product: h.productFormSnapshot(r.Context(), id, in),
-			Error:   productSaveError(err),
+			Title:          "Edit product — Admin",
+			Active:         "products",
+			Product:        h.productFormSnapshot(r.Context(), id, in),
+			CategoryGroup:  in.CategoryGroup,
+			CustomCategory: customCategoryFor(in.Category),
+			Error:          productSaveError(err),
 		})
 		return
 	}
@@ -401,6 +426,7 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	h.saveCategoryGroup(r, in)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Updated "+p.Name), http.StatusSeeOther)
 }
 
@@ -545,6 +571,19 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 
 	var packs []services.ProductPackInput
 	category := models.PetCategory(r.FormValue("category"))
+	groupID := ""
+	if custom := strings.TrimSpace(r.FormValue("new_category")); custom != "" {
+		category = models.PetCategory(normalizeCategoryToken(custom))
+		if !category.Valid() {
+			return services.ProductInput{}, "category names can use letters, numbers, spaces, hyphens and underscores (40 characters max)"
+		}
+		if !category.IsBuiltin() {
+			groupID = strings.TrimSpace(r.FormValue("category_group"))
+			if models.ShopGroupByID(groupID).ID == "" {
+				return services.ProductInput{}, "choose a shop section for this new category so customers can find it"
+			}
+		}
+	}
 	cannedCategory := category == models.CategoryCannedFood || category == models.CategoryCatCannedFood
 	if cannedCategory {
 		canSizes := r.Form["pack_cans"]
@@ -624,6 +663,22 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			flavors = append(flavors, name)
 		}
 	}
+	var colors []string
+	if category.AccessorySizing() {
+		seen := map[string]bool{}
+		for _, raw := range r.Form["color"] {
+			name := strings.TrimSpace(raw)
+			if name == "" {
+				continue
+			}
+			key := strings.ToLower(name)
+			if seen[key] {
+				return services.ProductInput{}, "each color must be unique"
+			}
+			seen[key] = true
+			colors = append(colors, name)
+		}
+	}
 
 	var sizes []models.ProductSize
 	if category.SupportsSizes() {
@@ -690,6 +745,8 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Description:   strings.TrimSpace(r.FormValue("description")),
 		Sizes:         sizes,
 		Flavors:       flavors,
+		Colors:        colors,
+		CategoryGroup: groupID,
 		VolumeML:      volumeML,
 		Price:         price,
 		Quantity:      qty,
@@ -708,6 +765,47 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	return in, ""
 }
 
+func normalizeCategoryToken(raw string) string {
+	raw = strings.ToUpper(strings.TrimSpace(raw))
+	raw = strings.ReplaceAll(raw, " ", "_")
+	raw = strings.ReplaceAll(raw, "-", "_")
+	for strings.Contains(raw, "__") {
+		raw = strings.ReplaceAll(raw, "__", "_")
+	}
+	return strings.Trim(raw, "_")
+}
+
+// customCategoryFor returns the raw custom category when editing a product so
+// the admin form can prefill the "new category" input. Built-in categories
+// return an empty string and use the dropdown instead.
+func customCategoryFor(category models.PetCategory) string {
+	if category == "" || category.IsBuiltin() {
+		return ""
+	}
+	return string(category)
+}
+
+func (h *Handlers) saveCategoryGroup(r *http.Request, in services.ProductInput) {
+	if in.CategoryGroup == "" || in.Category.IsBuiltin() {
+		return
+	}
+	if err := h.Products.SetCategoryGroup(r.Context(), string(in.Category), in.CategoryGroup); err != nil {
+		h.Logger.Error("save category group", "err", err)
+	}
+}
+
+func (h *Handlers) categoryGroupFor(r *http.Request, category models.PetCategory) string {
+	if category == "" || category.IsBuiltin() {
+		return ""
+	}
+	groups, err := h.Products.CategoryGroups(r.Context())
+	if err != nil {
+		h.Logger.Error("load category groups", "err", err)
+		return ""
+	}
+	return groups[string(category)]
+}
+
 func productFromInput(in services.ProductInput) *models.Product {
 	p := &models.Product{
 		Name:          in.Name,
@@ -715,6 +813,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Size:          in.Size,
 		Sizes:         in.Sizes,
 		Flavors:       in.Flavors,
+		Colors:        in.Colors,
 		VolumeML:      in.VolumeML,
 		Price:         in.Price,
 		Quantity:      in.Quantity,
