@@ -65,6 +65,71 @@
   const nav = document.querySelector(".admin-nav");
   if (nav) watchOrders(nav);
 
+  const customCategory = document.querySelector("[data-new-category]");
+  const categorySelect = document.querySelector("[data-category-select]");
+  const groupField = document.querySelector("[data-category-group]");
+  const groupSelect = document.querySelector("[data-category-group-select]");
+
+  const normalizeCategory = (value) =>
+    value.trim().toUpperCase().replace(/[\s-]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+
+  const builtinCategory = (token) =>
+    categorySelect && [...categorySelect.options].some((o) => o.value === token) ? token : "";
+
+  const syncCustomCategory = () => {
+    const token = normalizeCategory(customCategory?.value || "");
+    if (categorySelect) categorySelect.required = !token;
+    if (!token) {
+      if (groupField) groupField.hidden = true;
+      if (groupSelect) {
+        groupSelect.disabled = true;
+        groupSelect.required = false;
+        groupSelect.value = "";
+      }
+      return;
+    }
+    // Typing an existing category name (PETS PERFUME) behaves like choosing it
+    // from the list, so its size/volume/flavour sections stay in sync.
+    const builtin = builtinCategory(token);
+    if (builtin) {
+      if (categorySelect && categorySelect.value !== builtin) {
+        categorySelect.value = builtin;
+        categorySelect.dispatchEvent(new Event("change"));
+      }
+      if (groupField) groupField.hidden = true;
+      if (groupSelect) {
+        groupSelect.disabled = true;
+        groupSelect.required = false;
+        groupSelect.value = "";
+      }
+      return;
+    }
+    if (groupField) groupField.hidden = false;
+    if (groupSelect) {
+      groupSelect.disabled = false;
+      groupSelect.required = true;
+    }
+    // A brand-new category has no built-in variants. Move the hidden category
+    // dropdown to a plain option so size/weight/can/volume fields do not block
+    // the save with values the server would ignore.
+    if (categorySelect) {
+      const plain = [...categorySelect.options].find(
+        (o) =>
+          o.dataset.sizeOptions === "false" &&
+          o.dataset.weightOptions === "false" &&
+          o.dataset.canOptions === "false" &&
+          o.dataset.volumeOptions === "false"
+      );
+      if (plain && categorySelect.value !== plain.value) {
+        categorySelect.value = plain.value;
+        categorySelect.dispatchEvent(new Event("change"));
+      }
+    }
+  };
+
+  customCategory?.addEventListener("input", syncCustomCategory);
+  syncCustomCategory();
+
   const MAX_PHOTOS = 5;
   document.querySelectorAll("[data-gallery]").forEach((gallery) => {
     const input = gallery.querySelector("[data-images-input]");
@@ -140,10 +205,12 @@
     const volumeInput = document.querySelector("[data-volume-input]");
     const supportsWeights = () => optionData().weightOptions === "true";
     const supportsCans = () => optionData().canOptions === "true";
+    const supportsVolume = () => optionData().volumeOptions === "true";
     const sizesSection = variants.querySelector('[data-variant-section="sizes"]');
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
     const cansSection = variants.querySelector('[data-variant-section="cans"]');
     const flavorsSection = variants.querySelector('[data-variant-section="flavors"]');
+    const colorsSection = variants.querySelector('[data-variant-section="colors"]');
     const baseFields = document.querySelector("[data-base-fields]");
     const unitPriceField = document.querySelector("[data-unit-price-field]");
     const stockField = document.querySelector("[data-stock-field]");
@@ -241,12 +308,13 @@
     function syncCategory() {
       const canned = supportsCans();
       const hasSizes = supportsSizes();
-      const hasVolume = category?.value === "TICK_SPRAY" || category?.value === "PET_SHAMPOO";
+      const hasVolume = supportsVolume();
       showSection(volumeSection, hasVolume);
       if (volumeInput) volumeInput.required = hasVolume;
       showSection(weightSection, supportsWeights());
       showSection(cansSection, canned);
       showSection(flavorsSection, canned);
+      showSection(colorsSection, accessorySizing());
       showSection(sizesSection, hasSizes);
       if (hasSizes && requiresSizes() && !sizesSection.querySelector(".admin-variant-row")) {
         sizesSection.querySelector('[data-variant-rows="sizes"]').appendChild(variants.querySelector('[data-variant-template="sizes"]').content.firstElementChild.cloneNode(true));
