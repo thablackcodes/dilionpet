@@ -34,7 +34,7 @@
       data.items.forEach((i) => {
         i.cans = Number(i.cans) || 0;
         i.weight = Number(i.weight) || 0;
-        if (!i.key) i.key = itemKey(i.id, i.cans, i.weight, i.size, i.flavor);
+        if (!i.key) i.key = itemKey(i.id, i.cans, i.weight, i.size, i.flavor, i.color);
       });
       return data;
     } catch {
