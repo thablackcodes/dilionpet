@@ -47,7 +47,7 @@
         </p>
         {{end}}
         <p class="price">{{if or .Sizes (and .Weights (gt (len .Weights) 1))}}from {{end}}{{money .Price}}{{if .HasPacks}} <span class="price-unit">/ can</span>{{else if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}</p>
-        {{if and .HasPacks (gt .MinPackPerCan 0)}}<p class="product-percan">Packs from {{money .MinPackPerCan}} / can</p>{{end}}
+        {{if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="product-percan">Packs from {{money .MinPackPerCan}} / can</p>{{end}}
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
         {{if .InStock}}
@@ -65,6 +65,17 @@
           </fieldset>
           {{else if eq (len .Flavors) 1}}
           <input type="hidden" data-product-flavor="{{index .Flavors 0}}">
+          {{end}}
+          {{if .Colors}}
+          <fieldset class="pack-picker">
+            <legend>Choose a color</legend>
+            {{range $i, $color := .Colors}}
+            <label class="pack-option">
+              <input type="radio" name="color-{{$.Product.ID}}" data-product-color="{{$color}}" {{if eq $i 0}}checked{{end}}>
+              <span class="pack-option-name">{{$color}}</span>
+            </label>
+            {{end}}
+          </fieldset>
           {{end}}
           {{if .Sizes}}
           <fieldset class="pack-picker">
