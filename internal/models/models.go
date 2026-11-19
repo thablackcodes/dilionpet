@@ -1,8 +1,12 @@
 package models
 
 import (
+	"regexp"
 	"slices"
+	"sort"
+	"strings"
 	"time"
+	"unicode"
 )
 
 type PetCategory string
@@ -31,6 +35,8 @@ const (
 	CategoryCatCannedFood  PetCategory = "CAT_CANNED_FOOD"
 	CategoryDentalCare     PetCategory = "DENTAL_CARE"
 	CategoryPetShampoo     PetCategory = "PET_SHAMPOO"
+	CategoryPetsPerfume    PetCategory = "PETS_PERFUME"
+	CategoryPetsSpray      PetCategory = "PETS_SPRAY"
 )
 
 func AllCategories() []PetCategory {
@@ -41,7 +47,7 @@ func AllCategories() []PetCategory {
 		CategorySponge, CategoryCannedFood, CategoryDryFood,
 		CategoryDogCarrier, CategoryCages,
 		CategoryCatLitterSand, CategoryCatLitterBox, CategoryCatAccessories,
-		CategoryCatDryFood, CategoryCatCannedFood, CategoryDentalCare, CategoryPetShampoo,
+		CategoryCatDryFood, CategoryCatCannedFood, CategoryDentalCare, CategoryPetShampoo, CategoryPetsPerfume, CategoryPetsSpray,
 	}
 }
 
@@ -93,9 +99,25 @@ func (c PetCategory) Label() string {
 		return "Dental care"
 	case CategoryPetShampoo:
 		return "Pet shampoo"
+	case CategoryPetsPerfume:
+		return "Pets perfume"
+	case CategoryPetsSpray:
+		return "Pets spray"
 	default:
-		return string(c)
+		return prettifyCategory(string(c))
 	}
+}
+
+// prettifyCategory turns a stored category token such as BIRD_CAGES into the
+// shopper-facing label "Bird cages".
+func prettifyCategory(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(raw, "_", " ")))
+	if s == "" {
+		return ""
+	}
+	r := []rune(s)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r)
 }
 
 func (c PetCategory) SupportsWeights() bool {
@@ -144,10 +166,16 @@ func (c PetCategory) SupportsFlavors() bool {
 }
 
 func (c PetCategory) SupportsVolume() bool {
-	return c == CategoryTickSpray || c == CategoryPetShampoo
+	return c == CategoryTickSpray || c == CategoryPetShampoo || c == CategoryPetsPerfume || c == CategoryPetsSpray
 }
 
 func (c PetCategory) Valid() bool {
+	return c.IsBuiltin() || (len(c) <= 40 && regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`).MatchString(string(c)))
+}
+
+// IsBuiltin reports whether the category ships with the store (as opposed to a
+// custom category typed in by the admin).
+func (c PetCategory) IsBuiltin() bool {
 	return slices.Contains(AllCategories(), c)
 }
 
@@ -272,6 +300,7 @@ type Product struct {
 	VolumeML      int
 	Sizes         []ProductSize
 	Flavors       []string
+	Colors        []string
 	ProductStatus ProductStatus
 	Price         float64
 	Quantity      int
@@ -361,6 +390,7 @@ type OrderItem struct {
 	Quantity     int
 	CageSize     string
 	Flavor       string
+	Color        string
 	PackCans     int     // cans per unit (0 = single unit / not a pack)
 	WeightKg     float64 // kg per unit (0 = not sold by weight option)
 	PricePerItem float64
@@ -454,7 +484,7 @@ func ShopGroups() []ShopGroup {
 		{
 			ID:         "accessories",
 			Label:      "Accessories",
-			Categories: []PetCategory{CategoryAccessories, CategoryGrooming, CategorySponge, CategoryTraining},
+			Categories: []PetCategory{CategoryAccessories, CategoryGrooming, CategorySponge, CategoryTraining, CategoryPetShampoo, CategoryPetsPerfume, CategoryPetsSpray},
 			Kicker:     "Walks & kits",
 			Title:      "Collars, chains",
 			Emph:       "& everyday kit.",
@@ -519,6 +549,75 @@ func ShopGroupForCategory(category string) ShopGroup {
 		}
 	}
 	return ShopGroup{}
+}
+
+// ShopGroupsWithExtra returns the built-in aisles plus the custom categories
+// mapped to them in the database. extra maps a category to a shop group id.
+func ShopGroupsWithExtra(extra map[string]string) []ShopGroup {
+	groups := ShopGroups()
+	byID := make(map[string]*ShopGroup, len(groups))
+	for i := range groups {
+		byID[groups[i].ID] = &groups[i]
+	}
+	cats := make([]string, 0, len(extra))
+	for c := range extra {
+		cats = append(cats, c)
+	}
+	sort.Strings(cats)
+	for _, c := range cats {
+		g, ok := byID[extra[c]]
+		if !ok || c == "" {
+			continue
+		}
+		exists := false
+		for _, existing := range g.Categories {
+			if string(existing) == c {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			g.Categories = append(g.Categories, PetCategory(c))
+		}
+	}
+	return groups
+}
+
+// ShopGroupForCategoryIn finds the aisle for a category in a prepared group
+// list (including custom category mappings).
+func ShopGroupForCategoryIn(groups []ShopGroup, category string) ShopGroup {
+	for _, g := range groups {
+		for _, c := range g.Categories {
+			if string(c) == category {
+				return g
+			}
+		}
+	}
+	return ShopGroup{}
+}
+
+// CategoriesWithExtra appends custom categories to the built-in list, skipping
+// duplicates. The result is sorted inside each custom addition so admin menus
+// stay stable.
+func CategoriesWithExtra(base []PetCategory, extra []string) []PetCategory {
+	seen := make(map[string]bool, len(base)+len(extra))
+	for _, c := range base {
+		seen[string(c)] = true
+	}
+	custom := make([]string, 0, len(extra))
+	for _, c := range extra {
+		if c != "" && !seen[c] {
+			seen[c] = true
+			custom = append(custom, c)
+		}
+	}
+	sort.Strings(custom)
+	out := make([]PetCategory, 0, len(base)+len(custom))
+	out = append(out, base...)
+	for _, c := range custom {
+		out = append(out, PetCategory(c))
+	}
+	return out
 }
 
 type Testimonial struct {
