@@ -264,6 +264,10 @@ type ProductImageInput struct {
 	Data       []byte
 	MIME       string
 	URL        string
+	WebData    []byte
+	WebMIME    string
+	ThumbData  []byte
+	ThumbMIME  string
 }
 
 type ProductPackInput struct {
@@ -510,9 +514,9 @@ func (s *ProductService) insertProductImage(ctx context.Context, q execer, produ
 		}
 	}
 	if _, err := q.Exec(ctx, `
-		INSERT INTO product_images (id, product_id, position, image_data, image_mime, image_url)
-		VALUES ($1,$2,$3,$4,$5,$6)
-	`, imageID, productID, position, data, mime, imageURL); err != nil {
+		INSERT INTO product_images (id, product_id, position, image_data, image_mime, image_url, web_data, web_mime, thumb_data, thumb_mime)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	`, imageID, productID, position, data, mime, imageURL, img.WebData, img.WebMIME, img.ThumbData, img.ThumbMIME); err != nil {
 		return "", err
 	}
 	return imageID, nil
@@ -638,15 +642,27 @@ func (s *ProductService) Images(ctx context.Context, productID string) ([]models
 	return out, rows.Err()
 }
 
-// Image returns a single uploaded photo. remoteURL is non-empty when the row
-// only holds a remote image_url (no bytes), which the handler should redirect to.
-func (s *ProductService) Image(ctx context.Context, id string) (data []byte, remoteURL, mime string, err error) {
+// Image returns a single uploaded photo. variant "thumb" asks for the
+// card-sized copy; anything else returns the web-sized copy. remoteURL is
+// non-empty when the row only holds a remote image_url (no bytes), which the
+// handler should redirect to.
+func (s *ProductService) Image(ctx context.Context, id, variant string) (data []byte, remoteURL, mime string, err error) {
+	// Only transfer the bytes actually asked for. Pulling both variants makes
+	// the remote database ship roughly three times the payload per thumbnail.
+	dataCol := "COALESCE(web_data, image_data)"
+	mimeCol := "COALESCE(web_mime, image_mime)"
+	if variant == "thumb" {
+		dataCol = "COALESCE(thumb_data, web_data, image_data)"
+		mimeCol = "COALESCE(thumb_mime, web_mime, image_mime)"
+	}
+
 	var (
 		imageURL *string
 		mimePtr  *string
 	)
-	err = s.pool.QueryRow(ctx, `SELECT image_data, image_url, image_mime FROM product_images WHERE id = $1`, id).
-		Scan(&data, &imageURL, &mimePtr)
+	err = s.pool.QueryRow(ctx,
+		`SELECT `+dataCol+`, `+mimeCol+`, image_url FROM product_images WHERE id = $1`, id).
+		Scan(&data, &mimePtr, &imageURL)
 	if err != nil {
 		return nil, "", "", err
 	}

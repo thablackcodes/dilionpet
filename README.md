@@ -46,6 +46,17 @@ docker compose cp backups/uploads/uploads-TIMESTAMP.tar.gz app:/tmp/uploads.tar.
 docker compose exec app tar -xzf /tmp/uploads.tar.gz -C /app/web/static/img/uploads
 ```
 
+### Product photo sizes
+
+Uploads are stored three times in `product_images`: the original bytes (`image_data`), a web copy up to 1600 px (`web_data`), and a 640 px thumbnail (`thumb_data`). Templates and the cart ask for `?size=thumb` wherever the image is small, so cards download tens of KB instead of megabytes. Originals are never modified, so a better encoder can be applied later without re-uploading.
+
+Photos uploaded before variant support have only the original. Build their variants once (safe to re-run; it only fills missing columns):
+
+```bash
+make imgfix                      # local, using DATABASE_URL from .env
+docker compose exec app ./imgfix # or inside the running container
+```
+
 If you already have `DATABASE_URL` in `.env` (e.g. Render), `make run` / `go run ./cmd/server` uses that. Remote hosts get `sslmode=require` automatically when missing.
 
 Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `ENV` (`APP_ENV` is also supported), `ADMIN_EMAIL`, `ADMIN_PASSWORD`.

@@ -14,6 +14,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+
+	"github.com/pipthablack/dilionpet/internal/services"
 )
 
 const maxUploadBytes = 10 << 20 // 10 MiB
@@ -23,9 +25,13 @@ var allowedImageExt = map[string]bool{
 }
 
 type uploadedImage struct {
-	URL  string
-	Data []byte
-	MIME string
+	URL       string
+	Data      []byte
+	MIME      string
+	WebData   []byte
+	WebMIME   string
+	ThumbData []byte
+	ThumbMIME string
 }
 
 func (h *Handlers) saveProductImage(fileHeader *multipart.FileHeader) (uploadedImage, error) {
@@ -93,7 +99,16 @@ func (h *Handlers) saveProductImage(fileHeader *multipart.FileHeader) (uploadedI
 		}
 		url = "/static/img/uploads/" + filename
 	}
-	return uploadedImage{URL: url, Data: data, MIME: mime}, nil
+	out := uploadedImage{URL: url, Data: data, MIME: mime}
+	// Camera photos are often several megabytes. Store a web-sized copy and a
+	// card thumbnail next to the original so the shop never ships the big file.
+	if variants, err := services.MakeImageVariants(data, mime); err != nil {
+		h.Logger.Warn("image variants", "mime", mime, "err", err)
+	} else {
+		out.WebData, out.WebMIME = variants.Web, variants.WebMIME
+		out.ThumbData, out.ThumbMIME = variants.Thumb, variants.ThumbMIME
+	}
+	return out, nil
 }
 
 func sniffImage(data []byte, ext string) string {
@@ -172,20 +187,31 @@ func (h *Handlers) ProductPhoto(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, remoteURL, mime, err := h.Products.Image(r.Context(), id)
+	variant := r.URL.Query().Get("size")
+	if variant != "thumb" {
+		variant = ""
+	}
+	data, remoteURL, mime, err := h.Products.Image(r.Context(), id, variant)
 	if err != nil || (len(data) == 0 && remoteURL == "") {
 		http.NotFound(w, r)
 		return
 	}
 	if len(data) == 0 {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
 		http.Redirect(w, r, remoteURL, http.StatusFound)
 		return
 	}
 	if mime == "" {
 		mime = http.DetectContentType(data)
 	}
+	sizeLabel := variant
+	if sizeLabel == "" {
+		sizeLabel = "web"
+	}
+	// Photo ids never change content, so browsers and CDNs can keep a copy
+	// forever. ServeContent answers If-None-Match and Range requests from it.
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
-	_, _ = w.Write(data)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("ETag", fmt.Sprintf(`"%s-%s-%d"`, id, sizeLabel, len(data)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }

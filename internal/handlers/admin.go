@@ -562,7 +562,15 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			if upErr != nil {
 				return services.ProductInput{}, upErr.Error()
 			}
-			images = append(images, services.ProductImageInput{Data: saved.Data, MIME: saved.MIME, URL: saved.URL})
+			images = append(images, services.ProductImageInput{
+				Data:      saved.Data,
+				MIME:      saved.MIME,
+				URL:       saved.URL,
+				WebData:   saved.WebData,
+				WebMIME:   saved.WebMIME,
+				ThumbData: saved.ThumbData,
+				ThumbMIME: saved.ThumbMIME,
+			})
 		}
 	}
 	if len(images) > services.MaxProductImages {

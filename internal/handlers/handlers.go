@@ -181,6 +181,14 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		"categoryLabel": func(c models.PetCategory) string {
 			return c.Label()
 		},
+		// imgThumb asks the photo endpoint for the card-sized copy. Remote URLs
+		// (and anything not served by us) are left untouched.
+		"imgThumb": func(u string) string {
+			if strings.HasPrefix(u, "/media/products/") {
+				return u + "?size=thumb"
+			}
+			return u
+		},
 		"shopGroups": func() []models.ShopGroup {
 			return models.ShopGroups()
 		},

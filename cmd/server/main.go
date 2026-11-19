@@ -105,22 +105,29 @@ func main() {
 		OrdersLive:    handlers.NewOrderHub(),
 	}
 
-	r := chi.NewRouter()
-	r.Use(chimw.RequestID)
-	r.Use(chimw.RealIP)
-	r.Use(chimw.Logger)
-	r.Use(chimw.Recoverer)
-	r.Use(appmw.Session(sessionManager))
+	outer := chi.NewRouter()
+	outer.Use(chimw.RequestID)
+	outer.Use(chimw.RealIP)
+	outer.Use(chimw.Logger)
+	outer.Use(chimw.Recoverer)
 
+	// Public assets are served before the session middleware. SCS appends
+	// `Cache-Control: no-cache="Set-Cookie"` whenever it writes a session
+	// cookie, which would otherwise land on every CSS, JS and product photo
+	// response and blunt long-lived caching.
 	staticDir := filepath.Join(root, "web", "static")
-	fileServer := http.FileServer(http.Dir(staticDir))
-	r.Handle("/static/*", http.StripPrefix("/static/", fileServer))
+	fileServer := cacheStatic(http.FileServer(http.Dir(staticDir)))
+	outer.Handle("/static/*", http.StripPrefix("/static/", fileServer))
+	outer.Get("/media/products/{id}", h.ProductPhoto)
+
+	r := chi.NewRouter()
+	r.Use(appmw.Session(sessionManager))
+	outer.Mount("/", r)
 
 	r.Get("/", h.Home)
 	r.Get("/shop", h.Shop)
 	r.Get("/search/suggest", h.SearchSuggest)
 	r.Get("/products/{id}", h.ProductDetail)
-	r.Get("/media/products/{id}", h.ProductPhoto)
 	r.Post("/products/{id}/rate", h.RateProduct)
 	r.Get("/about", h.About)
 	r.Get("/tips", h.PetTips)
@@ -163,7 +170,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           r,
+		Handler:           outer,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -183,4 +190,14 @@ func main() {
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
 	logger.Info("shutdown complete")
+}
+
+// cacheStatic gives the unhashed CSS/JS/images a short public cache. The
+// embedded ETag/Last-Modified still revalidates, so an edit shows up within
+// the hour without a hard refresh.
+func cacheStatic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		next.ServeHTTP(w, r)
+	})
 }

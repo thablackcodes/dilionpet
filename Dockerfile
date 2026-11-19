@@ -9,7 +9,8 @@ RUN go mod download
 
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server \
+ && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/imgfix ./cmd/imgfix
 
 FROM alpine:3.22
 
@@ -18,6 +19,7 @@ RUN apk add --no-cache ca-certificates \
 
 WORKDIR /app
 COPY --from=build /out/server ./server
+COPY --from=build /out/imgfix ./imgfix
 COPY web ./web
 RUN mkdir -p web/static/img/uploads && chown -R app:app /app
 

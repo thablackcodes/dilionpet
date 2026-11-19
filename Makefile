@@ -1,4 +1,4 @@
-.PHONY: run dev tidy
+.PHONY: run dev tidy imgfix
 
 tidy:
 	go mod tidy
@@ -14,3 +14,8 @@ db-up:
 
 db-down:
 	docker compose -f docker-compose.dev.yml down
+
+# One-off: create the web-sized and thumbnail copies of photos uploaded before
+# image variants existed. Safe to re-run; only missing variants are built.
+imgfix:
+	go run ./cmd/imgfix

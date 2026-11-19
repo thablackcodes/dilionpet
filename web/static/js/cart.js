@@ -156,7 +156,7 @@
                 (i) => `
               <li class="cart-row" data-key="${i.key}">
                 <div class="cart-product">
-                  ${i.image ? `<img src="${i.image}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
+                  ${i.image ? `<img src="${thumbUrl(i.image)}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
                     <h3>${escapeHtml(i.name)}${i.size ? ` <span class="cart-pack">${escapeHtml(i.size)}</span>` : ""}${i.flavor ? ` <span class="cart-pack">${escapeHtml(i.flavor)}</span>` : ""}${i.color ? ` <span class="cart-pack">${escapeHtml(i.color)}</span>` : ""}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${i.weight} kg pack</span>` : ""}</h3>
                     <p class="cart-unit">${money(i.price)} ${unitLabel(i)}</p>
@@ -259,6 +259,11 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+
+  // Cart rows are ≤96px; ask the photo endpoint for the small copy instead of
+  // the web-sized one.
+  const thumbUrl = (url) =>
+    typeof url === "string" && url.startsWith("/media/products/") ? url + "?size=thumb" : url;
 
   const bindAddButtons = () => {
     document.querySelectorAll("[data-add-cart]").forEach((btn) => {

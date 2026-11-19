@@ -19,19 +19,19 @@
       <div class="product-detail-media reveal">
         {{if gt (len .Images) 1}}
         <div class="product-gallery-stage" data-gallery-stage>
-          <img src="{{(index .Images 0).ImageURL}}" alt="{{.Name}}" data-gallery-main>
+          <img src="{{(index .Images 0).ImageURL}}" alt="{{.Name}}" width="1600" height="1600" fetchpriority="high" decoding="async" data-gallery-main>
           <button type="button" class="product-gallery-nav is-prev" data-gallery-prev aria-label="Previous photo">‹</button>
           <button type="button" class="product-gallery-nav is-next" data-gallery-next aria-label="Next photo">›</button>
         </div>
         <div class="product-gallery-thumbs">
           {{range .Images}}
           <button type="button" class="product-gallery-thumb {{if eq .Position 0}}is-active{{end}}" data-gallery-thumb data-src="{{.ImageURL}}" aria-label="View photo">
-            <img src="{{.ImageURL}}" alt="" loading="lazy">
+            <img src="{{imgThumb .ImageURL}}" alt="" loading="lazy">
           </button>
           {{end}}
         </div>
         {{else if .ImageURL}}
-        <img src="{{.ImageURL}}" alt="{{.Name}}" width="900" height="900">
+        <img src="{{.ImageURL}}" alt="{{.Name}}" width="1600" height="1600" fetchpriority="high" decoding="async">
         {{else}}
         <div class="product-photo-empty" aria-hidden="true">No photo yet</div>
         {{end}}

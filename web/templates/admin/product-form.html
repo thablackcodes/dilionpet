@@ -228,7 +228,7 @@
       <div class="admin-gallery" data-gallery-grid>
         {{range .Images}}
         <div class="admin-gallery-item" data-gallery-item data-id="{{.ID}}">
-          <img src="{{.ImageURL}}" alt="Product photo">
+          <img src="{{imgThumb .ImageURL}}" alt="Product photo">
           <input type="hidden" name="keep_image" value="{{.ID}}">
           <button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>
         </div>

@@ -5,7 +5,7 @@
          data-price="{{printf "%.0f" .Price}}"
          data-image="{{.ImageURL}}">
   <a class="product-card-media{{if not .ImageURL}} is-empty{{end}}" href="/products/{{.ID}}">
-    {{if .ImageURL}}<img src="{{.ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">{{end}}
+    {{if .ImageURL}}<img src="{{imgThumb .ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">{{end}}
     {{if .Featured}}<span class="card-badge">Popular</span>
     {{else if .IsNew}}<span class="card-badge card-badge-new">New</span>
     {{else if .HasPacks}}<span class="card-badge card-badge-pack">Packs</span>{{end}}
