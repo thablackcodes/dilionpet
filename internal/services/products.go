@@ -352,6 +352,7 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	s.cleanupCategoryGroups(ctx)
 	return s.GetByID(ctx, id)
 }
 
@@ -438,6 +439,7 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
+	s.cleanupCategoryGroups(ctx)
 	return s.GetByID(ctx, id)
 }
 
@@ -669,6 +671,10 @@ func (s *ProductService) Delete(ctx context.Context, id string) error {
 	if used {
 		return ErrProductInOrders
 	}
+	// Legacy DB carts still reference products without ON DELETE CASCADE.
+	if _, err := s.pool.Exec(ctx, `DELETE FROM cart_items WHERE product_id = $1`, id); err != nil {
+		return err
+	}
 	tag, err := s.pool.Exec(ctx, `DELETE FROM products WHERE id = $1`, id)
 	if err != nil {
 		return err
@@ -676,6 +682,7 @@ func (s *ProductService) Delete(ctx context.Context, id string) error {
 	if tag.RowsAffected() == 0 {
 		return pgx.ErrNoRows
 	}
+	s.cleanupCategoryGroups(ctx)
 	return nil
 }
 
@@ -715,6 +722,17 @@ func (s *ProductService) SetCategoryGroup(ctx context.Context, category, groupID
 		ON CONFLICT (category) DO UPDATE SET group_id = EXCLUDED.group_id
 	`, category, groupID)
 	return err
+}
+
+// cleanupCategoryGroups drops aisle mappings for custom categories that no
+// longer have products, so their shop chips disappear with the last item
+// instead of linking to an empty page forever.
+func (s *ProductService) cleanupCategoryGroups(ctx context.Context) {
+	// Best effort: a stale chip is harmless compared with failing the save.
+	_, _ = s.pool.Exec(ctx, `
+		DELETE FROM category_groups cg
+		WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.category::text = cg.category)
+	`)
 }
 
 type StockRow struct {
