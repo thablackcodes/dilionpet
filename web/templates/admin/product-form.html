@@ -20,9 +20,21 @@
         Category
         <select name="category" required data-category-select>
           {{range $.Categories}}
-          <option value="{{.}}" data-size-options="{{.SupportsSizes}}" data-size-required="{{.RequiresSizes}}" data-size-kind="{{if .AccessorySizing}}accessory{{else}}standard{{end}}" data-weight-options="{{.SupportsWeights}}" data-can-options="{{.SupportsCans}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
+          <option value="{{.}}" data-size-options="{{.SupportsSizes}}" data-size-required="{{.RequiresSizes}}" data-size-kind="{{if .AccessorySizing}}accessory{{else}}standard{{end}}" data-weight-options="{{.SupportsWeights}}" data-can-options="{{.SupportsCans}}" data-volume-options="{{.SupportsVolume}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
           {{end}}
         </select>
+        <input name="new_category" placeholder="Or add a category (e.g. PETS PERFUME)" maxlength="40" pattern="[A-Za-z][A-Za-z0-9 _-]{0,39}" value="{{$.CustomCategory}}" data-new-category>
+        <small class="muted">Enter a new category here when it is not in the list.</small>
+      </label>
+      <label data-category-group{{if not $.CustomCategory}} hidden{{end}}>
+        Shop section
+        <select name="category_group" data-category-group-select{{if not $.CustomCategory}} disabled{{end}}>
+          <option value="">Choose a section</option>
+          {{range $.ShopGroups}}
+          <option value="{{.ID}}" {{if eq $.CategoryGroup .ID}}selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+        <small class="muted">New categories need a shop section so customers can find them in the store.</small>
       </label>
       <label>
         Status
@@ -134,6 +146,24 @@
         <button type="button" class="admin-variant-add" data-variant-add="sizes">+ Add size</button>
         <p class="admin-variant-empty" data-variant-empty="sizes">{{if .Category.RequiresSizes}}Add at least one size.{{else}}No sizes yet — the unit price above is used.{{end}}</p>
       </fieldset>
+
+      <fieldset class="admin-variant-card" data-variant-section="colors"{{if not .Category.AccessorySizing}} hidden{{end}}>
+        <legend>Colors <span class="muted">(optional)</span></legend>
+        <p class="muted admin-upload-hint">Add the colors customers can choose for this accessory. They show on the product page and in the order.</p>
+        <div class="admin-variant-rows" data-variant-rows="colors">
+          {{range .Colors}}
+          <div class="admin-variant-row">
+            <label>
+              Color
+              <input name="color" maxlength="40" placeholder="e.g. Blue" value="{{.}}">
+            </label>
+            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove color">×</button>
+          </div>
+          {{end}}
+        </div>
+        <button type="button" class="admin-variant-add" data-variant-add="colors">+ Add color</button>
+        <p class="admin-variant-empty" data-variant-empty="colors">No colors yet — customers will not be asked to choose one.</p>
+      </fieldset>
       <template data-variant-template="sizes">
         <div class="admin-variant-row admin-size-row">
           <label>Size<input name="size_label" maxlength="120" placeholder="e.g. 3 mm or XL" required></label>
@@ -149,6 +179,16 @@
             <input name="flavor" maxlength="40" placeholder="e.g. Chicken">
           </label>
           <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove flavour">×</button>
+        </div>
+      </template>
+
+      <template data-variant-template="colors">
+        <div class="admin-variant-row">
+          <label>
+            Color
+            <input name="color" maxlength="40" placeholder="e.g. Blue">
+          </label>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove color">×</button>
         </div>
       </template>
 
