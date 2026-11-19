@@ -355,13 +355,22 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		to = from + len(products) - 1
 	}
 	group := models.ShopGroupAll()
+	groups := models.ShopGroups()
+	if extra, mapErr := h.Products.CategoryGroups(r.Context()); mapErr != nil {
+		h.Logger.Error("category groups", "err", mapErr)
+	} else {
+		groups = models.ShopGroupsWithExtra(extra)
+	}
 	if f.Category != "" {
-		if g := models.ShopGroupForCategory(f.Category); g.ID != "" {
+		if g := models.ShopGroupForCategoryIn(groups, f.Category); g.ID != "" {
 			group = g
 		}
 	} else if f.Group != "" {
-		if g := models.ShopGroupByID(f.Group); g.ID != "" {
-			group = g
+		for _, g := range groups {
+			if g.ID == f.Group {
+				group = g
+				break
+			}
 		}
 	}
 	var featured []models.Product
