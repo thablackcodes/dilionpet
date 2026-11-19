@@ -16,7 +16,7 @@
     {{if .Sizes}}<p class="card-meta">{{range $i, $s := .Sizes}}{{if lt $i 3}}{{if $i}} · {{end}}{{$s.Label}}{{end}}{{end}}</p>
     {{else if and .Category.SupportsVolume .VolumeML}}<p class="card-meta">{{.VolumeML}} ml</p>
     {{else if .Flavors}}<p class="card-meta">{{range $i, $f := .Flavors}}{{if lt $i 3}}{{if $i}} · {{end}}{{$f}}{{end}}{{end}}</p>
-    {{else if and .HasPacks (gt .MinPackPerCan 0)}}<p class="card-meta">Packs from {{money .MinPackPerCan}} / can</p>
+    {{else if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="card-meta">Packs from {{money .MinPackPerCan}} / can</p>
     {{end}}
     <p class="price">{{if or .HasWeights .Sizes}}from {{end}}{{money .Price}}{{if and .HasPacks (not .Sizes)}} <span class="price-unit">/ can</span>{{else if and .PerKg (not .HasWeights)}} <span class="price-unit">/ kg</span>{{end}}</p>
     {{if gt .RatingCount 0}}
