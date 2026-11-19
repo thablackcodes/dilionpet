@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -305,10 +306,18 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, name string, d
 		tmpl = fresh
 	}
 
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := tmpl.ExecuteTemplate(w, name, data); err != nil {
+	// Render fully before sending headers. Streaming straight to the response
+	// left half a page plus a literal "template error" when a template failed
+	// midway, which looked like a working page with a corrupted footer.
+	var rendered bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&rendered, name, data); err != nil {
 		h.Logger.Error("template render", "name", name, "err", err)
 		http.Error(w, "template error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if _, err := w.Write(rendered.Bytes()); err != nil {
+		h.Logger.Error("template response", "err", err)
 	}
 }
 
@@ -333,6 +342,33 @@ func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 	f := parseFilter(r)
+
+	// Custom categories live in category_groups. Resolve the aisle before the
+	// product query so browsing a whole section (?group=cages) also lists
+	// products that belong to custom categories mapped into that section.
+	group := models.ShopGroupAll()
+	groups := models.ShopGroups()
+	if extra, mapErr := h.Products.CategoryGroups(r.Context()); mapErr != nil {
+		h.Logger.Error("category groups", "err", mapErr)
+	} else {
+		groups = models.ShopGroupsWithExtra(extra)
+	}
+	if f.Category != "" {
+		if g := models.ShopGroupForCategoryIn(groups, f.Category); g.ID != "" {
+			group = g
+		}
+	} else if f.Group != "" {
+		for _, g := range groups {
+			if g.ID == f.Group {
+				group = g
+				break
+			}
+		}
+		if group.ID != "" {
+			f.GroupCategories = group.CategoryStrings()
+		}
+	}
+
 	products, total, err := h.Products.List(r.Context(), f)
 	if err != nil {
 		h.Logger.Error("list products", "err", err)
@@ -353,25 +389,6 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 	if total > 0 {
 		from = (f.Page-1)*f.PerPage + 1
 		to = from + len(products) - 1
-	}
-	group := models.ShopGroupAll()
-	groups := models.ShopGroups()
-	if extra, mapErr := h.Products.CategoryGroups(r.Context()); mapErr != nil {
-		h.Logger.Error("category groups", "err", mapErr)
-	} else {
-		groups = models.ShopGroupsWithExtra(extra)
-	}
-	if f.Category != "" {
-		if g := models.ShopGroupForCategoryIn(groups, f.Category); g.ID != "" {
-			group = g
-		}
-	} else if f.Group != "" {
-		for _, g := range groups {
-			if g.ID == f.Group {
-				group = g
-				break
-			}
-		}
 	}
 	var featured []models.Product
 	if f.Search == "" && f.Category == "" && f.Group == "" {
@@ -609,6 +626,8 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 		switch err {
 		case services.ErrEmptyCart:
 			msg = "Your cart is empty."
+		case services.ErrTooManyItems:
+			msg = "Your cart has too many different items. Please remove a few and try again."
 		case services.ErrOutOfStock:
 			msg = "An item ran out of stock. Update your cart and try again."
 		case services.ErrProductMissing:
@@ -616,7 +635,7 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 		case services.ErrPriceMismatch:
 			msg = "Prices changed since you added items. Open your cart and try checkout again."
 		case services.ErrInvalidVariant:
-			msg = "A product size in your cart is no longer valid. Open your cart and update it."
+			msg = "An option in your cart (size, flavour, or colour) is no longer available. Open your cart and update it."
 		}
 		h.render(w, r, "checkout.html", pageData{
 			Title:       "Checkout — DPK Petstore",
