@@ -20,11 +20,17 @@ import (
 
 var (
 	ErrEmptyCart      = errors.New("cart is empty")
+	ErrTooManyItems   = errors.New("too many cart lines")
 	ErrOutOfStock     = errors.New("not enough stock")
 	ErrProductMissing = errors.New("product not found")
 	ErrPriceMismatch  = errors.New("price mismatch")
 	ErrInvalidVariant = errors.New("cart contains an invalid product option")
 )
+
+// maxCheckoutLines bounds the work a single checkout request can trigger. The
+// browser cart is unbounded, so this also protects the database from a huge
+// hand-crafted cart_items payload.
+const maxCheckoutLines = 100
 
 type OrderService struct {
 	pool *pgxpool.Pool
@@ -56,6 +62,9 @@ type CheckoutItem struct {
 func (s *OrderService) Checkout(ctx context.Context, sessionID string, in CheckoutInput) (*models.Order, error) {
 	if len(in.Items) == 0 {
 		return nil, ErrEmptyCart
+	}
+	if len(in.Items) > maxCheckoutLines {
+		return nil, ErrTooManyItems
 	}
 	if math.IsNaN(in.ClientTotal) || math.IsInf(in.ClientTotal, 0) || in.ClientTotal < 0 {
 		return nil, ErrPriceMismatch
