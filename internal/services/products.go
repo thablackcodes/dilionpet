@@ -38,7 +38,7 @@ const productSelect = `
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
 	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
 	       COALESCE((SELECT MIN(pp.price / pp.cans::numeric) FROM product_packs pp WHERE pp.product_id = p.id), 0),
-	       COALESCE(p.flavors, '[]'::jsonb),
+	       COALESCE(p.flavors, '[]'::jsonb), COALESCE(p.colors, '[]'::jsonb),
 	       p.featured, p.created_at,
 	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
 	FROM products p
@@ -210,11 +210,11 @@ type scannable interface {
 func scanProduct(row scannable) (*models.Product, error) {
 	var p models.Product
 	var status, category string
-	var sizes, flavors []byte
+	var sizes, flavors, colors []byte
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
 		&category, &p.Size, &sizes, &p.VolumeML, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
-		&p.MinWeightKg, &p.MinPackPerCan, &flavors,
+		&p.MinWeightKg, &p.MinPackPerCan, &flavors, &colors,
 		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
 	)
@@ -226,6 +226,11 @@ func scanProduct(row scannable) (*models.Product, error) {
 	}
 	if len(flavors) > 0 {
 		if err := json.Unmarshal(flavors, &p.Flavors); err != nil {
+			return nil, err
+		}
+	}
+	if len(colors) > 0 {
+		if err := json.Unmarshal(colors, &p.Colors); err != nil {
 			return nil, err
 		}
 	}
@@ -278,6 +283,8 @@ type ProductInput struct {
 	VolumeML      int
 	Sizes         []models.ProductSize
 	Flavors       []string
+	Colors        []string
+	CategoryGroup string // shop section for a custom category (not stored on the product)
 	Price         float64
 	Quantity      int
 	WeightStockKg float64
@@ -445,6 +452,9 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 	if in.Flavors == nil {
 		in.Flavors = []string{}
 	}
+	if in.Colors == nil {
+		in.Colors = []string{}
+	}
 	sizes, err := json.Marshal(in.Sizes)
 	if err != nil {
 		return err
@@ -453,7 +463,11 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, flavors = $4 WHERE id = $1`, id, sizes, in.VolumeML, flavors); err != nil {
+	colors, err := json.Marshal(in.Colors)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, flavors = $4, colors = $5 WHERE id = $1`, id, sizes, in.VolumeML, flavors, colors); err != nil {
 		return err
 	}
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
@@ -671,6 +685,38 @@ func (s *ProductService) Count(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// CategoryGroups returns the storefront aisle chosen for each custom category.
+func (s *ProductService) CategoryGroups(ctx context.Context) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT category, group_id FROM category_groups`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var category, group string
+		if err := rows.Scan(&category, &group); err != nil {
+			return nil, err
+		}
+		out[category] = group
+	}
+	return out, rows.Err()
+}
+
+// SetCategoryGroup records (or updates) the shop section a custom category
+// belongs to. Built-in categories use the code-defined shop groups instead.
+func (s *ProductService) SetCategoryGroup(ctx context.Context, category, groupID string) error {
+	if category == "" || groupID == "" {
+		return nil
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO category_groups (category, group_id)
+		VALUES ($1, $2)
+		ON CONFLICT (category) DO UPDATE SET group_id = EXCLUDED.group_id
+	`, category, groupID)
+	return err
+}
+
 type StockRow struct {
 	ID            string
 	Name          string
@@ -728,7 +774,7 @@ func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int,
 }
 
 func normalizeProductInput(in *ProductInput) {
-	if in.Category != models.CategoryTickSpray {
+	if !in.Category.SupportsVolume() {
 		in.VolumeML = 0
 	}
 	in.Size = strings.TrimSpace(in.Size)
@@ -761,6 +807,23 @@ func normalizeProductInput(in *ProductInput) {
 		flavors = append(flavors, f)
 	}
 	in.Flavors = flavors
+	if !in.Category.AccessorySizing() {
+		in.Colors = nil
+	}
+	seenColor := map[string]bool{}
+	var colors []string
+	for _, raw := range in.Colors {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if !seenColor[key] {
+			seenColor[key] = true
+			colors = append(colors, name)
+		}
+	}
+	in.Colors = colors
 	if len(in.Sizes) > 0 {
 		in.Size = ""
 		in.Quantity = 0
@@ -811,8 +874,8 @@ func validateProductInput(in ProductInput) error {
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
 	}
-	if in.Category == models.CategoryTickSpray && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
-		return fmt.Errorf("tick spray volume must be between 1 and 1,000,000 ml")
+	if in.Category.SupportsVolume() && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
+		return fmt.Errorf("product volume must be between 1 and 1,000,000 ml")
 	}
 	if in.Category.RequiresSizes() && in.Size == "" && len(in.Sizes) == 0 {
 		return fmt.Errorf("add at least one size")
@@ -839,6 +902,14 @@ func validateProductInput(in ProductInput) error {
 	}
 	if len(in.Flavors) > 20 {
 		return fmt.Errorf("you can add up to 20 flavours")
+	}
+	if len(in.Colors) > 20 {
+		return fmt.Errorf("you can add up to 20 colors")
+	}
+	for _, color := range in.Colors {
+		if len([]rune(color)) > 40 {
+			return fmt.Errorf("color names must be 40 characters or fewer")
+		}
 	}
 	for _, f := range in.Flavors {
 		n := len([]rune(f))
