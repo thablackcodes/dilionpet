@@ -47,6 +47,7 @@ type CheckoutItem struct {
 	ProductID string  `json:"id"`
 	Size      string  `json:"size"`
 	Flavor    string  `json:"flavor"`
+	Color     string  `json:"color"`
 	Quantity  int     `json:"qty"`
 	Cans      int     `json:"cans"`   // 0 = single unit; >0 = cans per pack
 	Weight    float64 `json:"weight"` // 0 = single unit; >0 = kg per option
@@ -67,6 +68,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		packCans   int     // 0 for a single unit, N for an N-can pack
 		cageSize   string
 		flavor     string
+		color      string
 		weightKg   float64 // 0 for a single unit, N for an N-kg option
 		unitPrice  float64
 		total      float64
@@ -104,6 +106,22 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			for _, name := range p.Flavors {
 				if strings.EqualFold(name, flavor) {
 					flavor = name
+					found = true
+					break
+				}
+			}
+			if !found {
+				return nil, ErrInvalidVariant
+			}
+		}
+		color := strings.TrimSpace(item.Color)
+		if len(p.Colors) == 0 {
+			color = ""
+		} else {
+			found := false
+			for _, name := range p.Colors {
+				if strings.EqualFold(name, color) {
+					color = name
 					found = true
 					break
 				}
@@ -170,7 +188,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		}
 		lineTotal := float64(item.Quantity) * unitPrice
 		serverTotal += lineTotal
-		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: item.Weight, cageSize: item.Size, flavor: flavor, unitPrice: unitPrice, total: lineTotal})
+		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: item.Weight, cageSize: item.Size, flavor: flavor, color: color, unitPrice: unitPrice, total: lineTotal})
 	}
 
 	if math.Abs(serverTotal-in.ClientTotal) > 1 {
@@ -201,9 +219,9 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	orderItems := make([]models.OrderItem, 0, len(lines))
 	for _, ln := range lines {
 		_, err = tx.Exec(ctx, `
-			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, price_per_item, total_price, cage_size, flavor)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.unitPrice, ln.total, ln.cageSize, ln.flavor)
+			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, price_per_item, total_price, cage_size, flavor, color)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.unitPrice, ln.total, ln.cageSize, ln.flavor, ln.color)
 		if err != nil {
 			return nil, err
 		}
@@ -256,6 +274,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			PackCans:     ln.packCans,
 			CageSize:     ln.cageSize,
 			Flavor:       ln.flavor,
+			Color:        ln.color,
 			WeightKg:     ln.weightKg,
 			PricePerItem: ln.unitPrice,
 			TotalPrice:   ln.total,
@@ -418,7 +437,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.price_per_item, oi.total_price, oi.cage_size, oi.flavor,
+		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.price_per_item, oi.total_price, oi.cage_size, oi.flavor, oi.color,
 		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
@@ -433,7 +452,7 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var item models.OrderItem
 		var name, img string
 		var perKg bool
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.Flavor, &name, &perKg, &img); err != nil {
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.Flavor, &item.Color, &name, &perKg, &img); err != nil {
 			return nil, err
 		}
 		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}
