@@ -16,6 +16,7 @@
     {{if .Sizes}}<p class="card-meta">{{range $i, $s := .Sizes}}{{if lt $i 3}}{{if $i}} · {{end}}{{$s.Label}}{{end}}{{end}}</p>
     {{else if and .Category.SupportsVolume .VolumeML}}<p class="card-meta">{{.VolumeML}} ml</p>
     {{else if .Flavors}}<p class="card-meta">{{range $i, $f := .Flavors}}{{if lt $i 3}}{{if $i}} · {{end}}{{$f}}{{end}}{{end}}</p>
+    {{else if .Colors}}<p class="card-meta">{{len .Colors}} color{{if gt (len .Colors) 1}}s{{end}}</p>
     {{else if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="card-meta">Packs from {{money .MinPackPerCan}} / can</p>
     {{end}}
     <p class="price">{{if or .HasWeights .Sizes}}from {{end}}{{money .Price}}{{if and .HasPacks (not .Sizes)}} <span class="price-unit">/ can</span>{{else if and .PerKg (not .HasWeights)}} <span class="price-unit">/ kg</span>{{end}}</p>
@@ -27,8 +28,8 @@
     {{end}}
     {{if .InStock}}
     <p class="card-stock">In stock</p>
-    {{if or .HasWeights .Sizes .HasPacks .Flavors}}
-    <a class="btn btn-ghost btn-add" href="/products/{{.ID}}">{{if or .HasWeights .Sizes}}Choose size{{else if and .HasPacks .Flavors}}Choose options{{else if .Flavors}}Choose flavour{{else}}Choose pack{{end}}</a>
+    {{if or .HasWeights .Sizes .HasPacks .Flavors .Colors}}
+    <a class="btn btn-ghost btn-add" href="/products/{{.ID}}">{{if or .HasWeights .Sizes}}Choose size{{else if and .HasPacks .Flavors}}Choose options{{else if .Flavors}}Choose flavour{{else if .Colors}}Choose color{{else}}Choose pack{{end}}</a>
     {{else}}
     <button type="button"
             class="btn btn-ghost btn-add"
