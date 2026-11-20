@@ -48,6 +48,29 @@
     productSearch.addEventListener("submit", (event) => { event.preventDefault(); search(true); });
   }
 
+  const looksLikeMarkup = (value) => /[<>`]|javascript:|data:\s*text\/html/i.test(String(value || ""));
+  document.querySelector(".admin-product-form")?.addEventListener("submit", (event) => {
+    const form = event.currentTarget;
+    const checks = [
+      ["name", "product name"],
+      ["description", "description"],
+      ["new_category", "category name"],
+      ["size_label", "size"],
+      ["weight_label", "pack name"],
+    ];
+    for (const [field, label] of checks) {
+      for (const input of form.querySelectorAll('[name="' + field + '"]')) {
+        if (!String(input.value || "").trim()) continue;
+        if (looksLikeMarkup(input.value)) {
+          event.preventDefault();
+          alert("HTML and scripts are not allowed in the " + label);
+          input.focus();
+          return;
+        }
+      }
+    }
+  });
+
   document.querySelectorAll("[data-password-toggle]").forEach((btn) => {
     const input = document.getElementById(btn.getAttribute("aria-controls") || "admin-password");
     if (!input) return;
@@ -73,25 +96,103 @@
   const normalizeCategory = (value) =>
     value.trim().toUpperCase().replace(/[\s-]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
 
-  const builtinCategory = (token) =>
-    categorySelect && [...categorySelect.options].some((o) => o.value === token) ? token : "";
+  const builtinCategory = (token) => {
+    if (!categorySelect) return "";
+    const option = [...categorySelect.options].find((o) => o.value === token);
+    return option && option.dataset.builtin === "true" ? token : "";
+  };
+
+  const optionFieldset = document.querySelector("[data-category-options]");
+  // "picked" is the set of options the form submits — a picked option means its
+  // section below is open. Toggles add or remove one option at a time.
+  const PICK_ORDER = ["sizes", "colors", "flavors", "volume", "weights", "cans"];
+  const picked = new Set();
+  const extraPicked = new Set();
+  const optionBox = (name) => optionFieldset?.querySelector(`[name="opt_${name}"]`) || null;
+  const optionOn = (name) => !!optionBox(name);
+  PICK_ORDER.forEach((name) => {
+    if (optionOn(name)) picked.add(name);
+  });
+  optionFieldset?.querySelectorAll('input[name="opt_extra"]').forEach((input) => {
+    if (input.value) extraPicked.add(input.value);
+  });
+  const syncOptionToggles = () => {
+    optionFieldset?.querySelectorAll("[data-option-toggle], [data-extra-name]").forEach((btn) => {
+      const extraName = btn.getAttribute("data-extra-name") || "";
+      const on = extraName ? extraPicked.has(extraName) : picked.has(btn.getAttribute("data-option-toggle") || "");
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  };
+  const syncPickedInputs = () => {
+    PICK_ORDER.forEach((name) => {
+      const box = optionBox(name);
+      if (picked.has(name)) {
+        if (!box) {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = `opt_${name}`;
+          input.value = "1";
+          optionFieldset?.appendChild(input);
+        }
+      } else {
+        box?.remove();
+      }
+    });
+    optionFieldset?.querySelectorAll('input[name="opt_extra"]').forEach((input) => input.remove());
+    extraPicked.forEach((name) => {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "opt_extra";
+      input.value = name;
+      optionFieldset?.appendChild(input);
+    });
+    syncOptionToggles();
+  };
+  syncOptionToggles();
+  const setOption = (name, on) => {
+    if (on) picked.add(name);
+    else picked.delete(name);
+  };
+  const setAllOptions = (on) => {
+    if (on) PICK_ORDER.forEach((name) => picked.add(name));
+    else {
+      picked.clear();
+      extraPicked.clear();
+    }
+    syncPickedInputs();
+  };
+  const hasCustomCategory = () => normalizeCategory(customCategory?.value || "") !== "";
+
+  // Filled in once the variant sections are wired up below.
+  let syncOptionsFromCategory = () => {};
+  let refreshVariantSections = () => {};
+
+  // Remember the category that came from the server. Editing a saved custom
+  // category must not wipe the options it was saved with.
+  const customAtLoad = normalizeCategory(customCategory?.value || "");
+  let lastCustomToken = customAtLoad;
 
   const syncCustomCategory = () => {
     const token = normalizeCategory(customCategory?.value || "");
     if (categorySelect) categorySelect.required = !token;
     if (!token) {
+      lastCustomToken = "";
       if (groupField) groupField.hidden = true;
       if (groupSelect) {
         groupSelect.disabled = true;
         groupSelect.required = false;
         groupSelect.value = "";
       }
+      syncOptionsFromCategory();
+      refreshVariantSections();
       return;
     }
     // Typing an existing category name (PETS PERFUME) behaves like choosing it
     // from the list, so its size/volume/flavour sections stay in sync.
     const builtin = builtinCategory(token);
     if (builtin) {
+      lastCustomToken = "";
       if (categorySelect && categorySelect.value !== builtin) {
         categorySelect.value = builtin;
         categorySelect.dispatchEvent(new Event("change"));
@@ -102,29 +203,42 @@
         groupSelect.required = false;
         groupSelect.value = "";
       }
+      syncOptionsFromCategory();
+      refreshVariantSections();
       return;
     }
     if (groupField) groupField.hidden = false;
     if (groupSelect) {
       groupSelect.disabled = false;
       groupSelect.required = true;
+      // Reusing an existing custom category: keep the section it was saved
+      // with instead of making the admin pick it again.
+      if (!groupSelect.value) {
+        const existing = [...(categorySelect?.options || [])].find((o) => o.value === token);
+        if (existing?.dataset.group) groupSelect.value = existing.dataset.group;
+      }
     }
-    // A brand-new category has no built-in variants. Move the hidden category
-    // dropdown to a plain option so size/weight/can/volume fields do not block
-    // the save with values the server would ignore.
+    // Starting a brand-new category: clear the boxes so the defaults of the
+    // category currently in the dropdown are not silently applied to it.
+    if (!lastCustomToken) setAllOptions(false);
+    lastCustomToken = token;
+    // The hidden category dropdown only needs a valid value; the server stores
+    // the typed name. Do not dispatch change here or the boxes reset again.
     if (categorySelect) {
       const plain = [...categorySelect.options].find(
         (o) =>
           o.dataset.sizeOptions === "false" &&
           o.dataset.weightOptions === "false" &&
           o.dataset.canOptions === "false" &&
-          o.dataset.volumeOptions === "false"
+          o.dataset.volumeOptions === "false" &&
+          o.dataset.colorOptions === "false" &&
+          o.dataset.flavorOptions === "false"
       );
       if (plain && categorySelect.value !== plain.value) {
         categorySelect.value = plain.value;
-        categorySelect.dispatchEvent(new Event("change"));
       }
     }
+    refreshVariantSections();
   };
 
   customCategory?.addEventListener("input", syncCustomCategory);
@@ -198,14 +312,20 @@
   if (variants) {
     const category = document.querySelector("[data-category-select]");
     const optionData = () => category?.selectedOptions[0]?.dataset || {};
-    const supportsSizes = () => optionData().sizeOptions === "true";
-    const requiresSizes = () => optionData().sizeRequired === "true";
-    const accessorySizing = () => optionData().sizeKind === "accessory";
+    // With the checkbox panel present it is the source of truth; the selected
+    // option's dataset only seeds it when the category changes.
+    const supports = (box, key) => (optionFieldset ? optionOn(box) : optionData()[key] === "true");
+    const supportsSizes = () => supports("sizes", "sizeOptions");
+    const requiresSizes = () => supportsSizes() && optionData().sizeRequired === "true";
+    const accessorySizing = () =>
+      supportsSizes() && (hasCustomCategory() ? true : optionData().sizeKind === "accessory");
     const volumeSection = document.querySelector("[data-volume-section]");
     const volumeInput = document.querySelector("[data-volume-input]");
-    const supportsWeights = () => optionData().weightOptions === "true";
-    const supportsCans = () => optionData().canOptions === "true";
-    const supportsVolume = () => optionData().volumeOptions === "true";
+    const supportsWeights = () => supports("weights", "weightOptions");
+    const supportsCans = () => supports("cans", "canOptions");
+    const supportsVolume = () => supports("volume", "volumeOptions");
+    const supportsFlavors = () => supports("flavors", "flavorOptions");
+    const supportsColors = () => supports("colors", "colorOptions");
     const sizesSection = variants.querySelector('[data-variant-section="sizes"]');
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
     const cansSection = variants.querySelector('[data-variant-section="cans"]');
@@ -238,6 +358,24 @@
         out += s[i];
       }
       return neg ? "-" + out : out;
+    }
+
+    function syncWeightRow(row) {
+      const kind = row.querySelector("[data-weight-kind]");
+      const bagFields = row.querySelector("[data-weight-bag-fields]");
+      const bag = row.querySelector("[data-weight-bag]");
+      const customWrap = row.querySelector("[data-weight-custom-wrap]");
+      const kgWrap = row.querySelector("[data-weight-kg-wrap]");
+      const kgInput = row.querySelector('[name="weight_kg"]');
+      const isBag = kind?.value === "bag";
+      if (bagFields) bagFields.hidden = !isBag;
+      if (kgWrap) kgWrap.hidden = isBag;
+      if (kgInput) kgInput.required = !isBag;
+      const isCustom = isBag && bag?.value === "__custom__";
+      if (customWrap) customWrap.hidden = !isCustom;
+    }
+    function syncWeightRows() {
+      weightSection?.querySelectorAll(".admin-weight-row").forEach(syncWeightRow);
     }
 
     function syncPerCan() {
@@ -289,7 +427,8 @@
         priceHint.hidden = derivedPrice;
         priceHint.textContent = canned ? "The price of one can. Add optional multi-can packs below." : "The price customers pay for one unit.";
       }
-      if (quantityLabel) quantityLabel.textContent = canned ? "Total stock (cans)" : hasWeights ? "Total stock (kg)" : "Quantity in stock";
+      const bagStock = hasWeights && [...(weightSection?.querySelectorAll("[data-weight-kind]") || [])].some((el) => el.value === "bag");
+      if (quantityLabel) quantityLabel.textContent = canned ? "Total stock (cans)" : bagStock ? "Total stock (bags)" : hasWeights ? "Total stock (kg)" : "Quantity in stock";
       if (stockInput) {
         stockInput.step = hasWeights ? "0.001" : "1";
         stockInput.inputMode = hasWeights ? "decimal" : "numeric";
@@ -299,10 +438,13 @@
         stockHint.textContent = canned
           ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
           : hasWeights
-            ? "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
+            ? bagStock
+              ? "Enter how many 1-bag units you have, e.g. 30. A half bag uses 0.5 of this stock."
+              : "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
             : "Enter how many units you have in stock.";
       }
       syncPerCan();
+      syncWeightRows();
     }
 
     function syncCategory() {
@@ -313,9 +455,12 @@
       if (volumeInput) volumeInput.required = hasVolume;
       showSection(weightSection, supportsWeights());
       showSection(cansSection, canned);
-      showSection(flavorsSection, canned);
-      showSection(colorsSection, accessorySizing());
+      showSection(flavorsSection, supportsFlavors());
+      showSection(colorsSection, supportsColors());
       showSection(sizesSection, hasSizes);
+      variants.querySelectorAll("[data-extra-section]").forEach((section) => {
+        showSection(section, extraPicked.has(section.getAttribute("data-extra-section") || ""));
+      });
       if (hasSizes && requiresSizes() && !sizesSection.querySelector(".admin-variant-row")) {
         sizesSection.querySelector('[data-variant-rows="sizes"]').appendChild(variants.querySelector('[data-variant-template="sizes"]').content.firstElementChild.cloneNode(true));
       }
@@ -330,11 +475,136 @@
         const empty = variants.querySelector('[data-variant-empty="' + key + '"]');
         if (empty) empty.hidden = rows.querySelectorAll(".admin-variant-row").length > 0;
       });
+      variants.querySelectorAll("[data-tag-input]").forEach((root) => {
+        const field = root.getAttribute("data-tag-input");
+        const key = field === "color" ? "colors" : field === "flavor" ? "flavors" : "";
+        const empty = key ? variants.querySelector('[data-variant-empty="' + key + '"]') : null;
+        if (empty) empty.hidden = root.querySelectorAll(".admin-tag-chip").length > 0;
+      });
       syncFields();
     }
 
-    variants.addEventListener("input", (e) => {
+    function splitTags(raw) {
+      return String(raw || "")
+        .split(/[,;\n]+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+    }
+
+    function initTagInput(root) {
+      const field = root.getAttribute("data-tag-input");
+      const max = Number(root.getAttribute("data-tag-max") || 20);
+      const chips = root.querySelector("[data-tag-chips]");
+      const entry = root.querySelector("[data-tag-entry]");
+      const suggestions = root.querySelector("[data-tag-suggestions]");
+      if (!field || !chips || !entry) return;
+
+      const values = () => [...chips.querySelectorAll('input[name="' + field + '"]')].map((input) => input.value);
+      const has = (name) => values().some((value) => value.toLowerCase() === name.toLowerCase());
+
+      const syncSuggestions = () => {
+        suggestions?.querySelectorAll("[data-tag-suggest]").forEach((btn) => {
+          const on = has(btn.getAttribute("data-tag-suggest") || "");
+          btn.classList.toggle("is-on", on);
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+        updateEmpty();
+      };
+
+      const add = (name) => {
+        name = String(name || "").trim();
+        if (!name || has(name)) return false;
+        if (/[<>`]|javascript:|data:\s*text\/html/i.test(name) || !/^[\p{L}\p{N}][\p{L}\p{N} .,'/+\-_()]{0,39}$/u.test(name)) {
+          alert("Use letters, numbers and simple punctuation only — HTML and scripts are not allowed");
+          return false;
+        }
+        if (name.length > 40) {
+          alert("Each " + field + " must be 40 characters or fewer");
+          return false;
+        }
+        if (values().length >= max) {
+          alert("You can add up to " + max + " " + field + "s");
+          return false;
+        }
+        const chip = document.createElement("span");
+        chip.className = "admin-tag-chip";
+        chip.append(name);
+        const hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = field;
+        hidden.value = name;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("data-tag-remove", "");
+        btn.setAttribute("aria-label", "Remove " + name);
+        btn.textContent = "×";
+        chip.append(hidden, btn);
+        chips.appendChild(chip);
+        syncSuggestions();
+        return true;
+      };
+
+      const commitEntry = () => {
+        splitTags(entry.value).forEach(add);
+        entry.value = "";
+      };
+
+      entry.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === ",") {
+          event.preventDefault();
+          commitEntry();
+        }
+        if (event.key === "Backspace" && !entry.value) {
+          chips.querySelector(".admin-tag-chip:last-child [data-tag-remove]")?.click();
+        }
+      });
+      entry.addEventListener("input", () => {
+        if (!/[,;]/.test(entry.value)) return;
+        const parts = splitTags(entry.value);
+        const keepLast = !/[,;]\s*$/.test(entry.value);
+        const leftover = keepLast ? parts.pop() || "" : "";
+        parts.forEach(add);
+        entry.value = leftover;
+      });
+      entry.addEventListener("paste", (event) => {
+        const text = event.clipboardData?.getData("text") || "";
+        if (!/[,;\n]/.test(text)) return;
+        event.preventDefault();
+        splitTags(text).forEach(add);
+      });
+      entry.addEventListener("blur", commitEntry);
+      root.closest("form")?.addEventListener("submit", commitEntry);
+      root.addEventListener("click", (event) => {
+        const suggest = event.target.closest("[data-tag-suggest]");
+        if (suggest) {
+          const name = suggest.getAttribute("data-tag-suggest") || "";
+          if (has(name)) {
+            [...chips.querySelectorAll(".admin-tag-chip")].find((chip) =>
+              chip.querySelector('input[name="' + field + '"]')?.value.toLowerCase() === name.toLowerCase()
+            )?.querySelector("[data-tag-remove]")?.click();
+            return;
+          }
+          add(name);
+          return;
+        }
+        const remove = event.target.closest("[data-tag-remove]");
+        if (remove) {
+          remove.closest(".admin-tag-chip")?.remove();
+          syncSuggestions();
+        }
+      });
+      syncSuggestions();
+    }
+    variants.querySelectorAll("[data-tag-input]").forEach(initTagInput);
+
+    variants.addEventListener("input", () => {
       syncFields();
+    });
+    variants.addEventListener("change", (event) => {
+      const row = event.target.closest(".admin-weight-row");
+      if (row && (event.target.closest("[data-weight-kind]") || event.target.closest("[data-weight-bag]"))) {
+        syncWeightRow(row);
+      }
     });
 
     variants.addEventListener("click", (e) => {
@@ -346,8 +616,9 @@
         if (!rows || !template) return;
         const row = template.content.firstElementChild.cloneNode(true);
         rows.appendChild(row);
+        if (row.classList.contains("admin-weight-row")) syncWeightRow(row);
         updateEmpty();
-        const first = row.querySelector("input");
+        const first = row.querySelector("input, select");
         if (first) first.focus();
         return;
       }
@@ -359,9 +630,208 @@
       }
     });
 
-    if (category) category.addEventListener("change", syncCategory);
+    function extraSection(name) {
+      return [...variants.querySelectorAll("[data-extra-section]")].find(
+        (section) => section.getAttribute("data-extra-section") === name
+      );
+    }
+    function ensureExtra(name) {
+      const toggles = optionFieldset?.querySelector("[data-option-toggles]");
+      if (toggles && ![...toggles.querySelectorAll("[data-extra-name]")].some((btn) => btn.getAttribute("data-extra-name") === name)) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "admin-option-toggle";
+        btn.setAttribute("data-extra-name", name);
+        btn.setAttribute("aria-pressed", "false");
+        btn.textContent = name;
+        toggles.appendChild(btn);
+      }
+      if (extraSection(name)) return;
+      const template = variants.querySelector("[data-extra-section-template]");
+      if (!template) return;
+      const section = template.content.firstElementChild.cloneNode(true);
+      section.setAttribute("data-extra-section", name);
+      const legend = section.querySelector("legend");
+      if (legend) legend.textContent = name;
+      const tag = section.querySelector("[data-tag-input]");
+      if (tag) tag.setAttribute("data-tag-input", "extra_value:" + name);
+      const entry = section.querySelector("[data-tag-entry]");
+      if (entry) entry.placeholder = "Type " + name + " choices";
+      const colors = variants.querySelector('[data-variant-section="colors"]');
+      if (colors) colors.after(section);
+      else variants.appendChild(section);
+      if (tag) initTagInput(tag);
+    }
+    function pruneExtras() {
+      optionFieldset?.querySelectorAll("[data-extra-name]").forEach((btn) => {
+        if (!extraPicked.has(btn.getAttribute("data-extra-name") || "")) btn.remove();
+      });
+      variants.querySelectorAll("[data-extra-section]").forEach((section) => {
+        if (!extraPicked.has(section.getAttribute("data-extra-section") || "")) section.remove();
+      });
+    }
+    function applyOptionBoxes() {
+      if (!optionFieldset) return;
+      const data = optionData();
+      setAllOptions(false);
+      setOption("sizes", data.sizeOptions === "true");
+      setOption("colors", data.colorOptions === "true");
+      setOption("flavors", data.flavorOptions === "true");
+      setOption("volume", data.volumeOptions === "true");
+      setOption("weights", data.weightOptions === "true");
+      setOption("cans", data.canOptions === "true");
+      String(data.extraOptions || "")
+        .split("||")
+        .map((name) => name.trim())
+        .filter(Boolean)
+        .forEach((name) => {
+          extraPicked.add(name);
+          ensureExtra(name);
+        });
+      pruneExtras();
+      syncPickedInputs();
+    }
+    syncOptionsFromCategory = applyOptionBoxes;
+    refreshVariantSections = () => {
+      syncCategory();
+      updateEmpty();
+    };
+
+    if (category) {
+      category.addEventListener("change", () => {
+        if (!hasCustomCategory()) applyOptionBoxes();
+        syncCategory();
+      });
+    }
+    const variantSectionsFor = (optionName) => ({
+      sizes: sizesSection,
+      colors: colorsSection,
+      flavors: flavorsSection,
+      weights: weightSection,
+      cans: cansSection,
+    })[optionName];
+    const variantTemplatesFor = (optionName) => ({
+      sizes: "sizes",
+      colors: "colors",
+      flavors: "flavors",
+      weights: "weight",
+      cans: "cans",
+    })[optionName];
+    // Picking an option opens its section — give row-based options one ready
+    // row, and jump to colour/flavour chips so the admin can type a list.
+    const ensurePickedRow = (optionName) => {
+      const section = variantSectionsFor(optionName);
+      const template = variants.querySelector(`[data-variant-template="${variantTemplatesFor(optionName)}"]`);
+      if (!section || !template || section.hidden) return;
+      if (section.querySelector(".admin-variant-row")) return;
+      const rows = section.querySelector("[data-variant-rows]");
+      if (!rows) return;
+      const row = template.content.firstElementChild.cloneNode(true);
+      rows.appendChild(row);
+      updateEmpty();
+      const first = row.querySelector("input");
+      if (first) first.focus();
+    };
+    const revealPickedSection = (optionName) => {
+      if (optionName === "volume") {
+        volumeSection?.scrollIntoView({ behavior: "smooth", block: "center" });
+        volumeInput?.focus();
+        return;
+      }
+      const tagField = optionName === "colors" ? "color" : optionName === "flavors" ? "flavor" : "";
+      if (tagField) {
+        const section = variantSectionsFor(optionName);
+        section?.scrollIntoView({ behavior: "smooth", block: "center" });
+        section?.querySelector("[data-tag-entry]")?.focus();
+        return;
+      }
+      ensurePickedRow(optionName);
+      variantSectionsFor(optionName)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+
+    const reservedExtra = /^(size|sizes|color|colors|colour|colours|flavor|flavors|flavour|flavours|volume|ml|bag|bags|kg|weight|weights|can|cans|pack|packs)$/i;
+    const extraNameInput = optionFieldset?.querySelector("[data-extra-new]");
+    const extraAddBtn = optionFieldset?.querySelector("[data-extra-add]");
+    const syncExtraAdd = () => {
+      if (extraAddBtn) extraAddBtn.disabled = !(extraNameInput?.value || "").trim();
+    };
+    extraNameInput?.addEventListener("input", syncExtraAdd);
+    extraNameInput?.addEventListener("change", syncExtraAdd);
+    syncExtraAdd();
+    const addNamedExtra = () => {
+      const input = extraNameInput;
+      const name = (input?.value || "").trim().replace(/\s+/g, " ");
+      if (!name) {
+        syncExtraAdd();
+        return;
+      }
+      if (/[<>`]|javascript:/i.test(name) || !/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u.test(name)) {
+        alert("Option names can use letters, numbers, spaces and hyphens only — HTML and scripts are not allowed");
+        return;
+      }
+      if (extraPicked.size >= 8) {
+        alert("You can add up to 8 extra options");
+        return;
+      }
+      if (reservedExtra.test(name)) {
+        alert("That option already has a button above. Turn that one on instead.");
+        return;
+      }
+      if ([...extraPicked].some((existing) => existing.toLowerCase() === name.toLowerCase())) {
+        extraPicked.add([...extraPicked].find((existing) => existing.toLowerCase() === name.toLowerCase()));
+      } else {
+        extraPicked.add(name);
+        ensureExtra(name);
+      }
+      if (input) input.value = "";
+      syncExtraAdd();
+      syncPickedInputs();
+      syncCategory();
+      extraSection(name)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      extraSection(name)?.querySelector("[data-tag-entry]")?.focus();
+    };
+    optionFieldset?.addEventListener("click", (event) => {
+      if (event.target.closest("[data-extra-add]")) {
+        if (extraAddBtn?.disabled) return;
+        addNamedExtra();
+        return;
+      }
+      const extraBtn = event.target.closest("[data-extra-name]");
+      if (extraBtn) {
+        const name = extraBtn.getAttribute("data-extra-name") || "";
+        if (!name) return;
+        const turningOn = !extraPicked.has(name);
+        if (turningOn) extraPicked.add(name);
+        else extraPicked.delete(name);
+        syncPickedInputs();
+        syncCategory();
+        if (turningOn) {
+          extraSection(name)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          extraSection(name)?.querySelector("[data-tag-entry]")?.focus();
+        }
+        return;
+      }
+      const toggle = event.target.closest("[data-option-toggle]");
+      if (!toggle) return;
+      const name = toggle.getAttribute("data-option-toggle") || "";
+      if (!name) return;
+      const turningOn = !picked.has(name);
+      if (turningOn) picked.add(name);
+      else picked.delete(name);
+      syncPickedInputs();
+      syncCategory();
+      if (turningOn) revealPickedSection(name);
+    });
+    optionFieldset?.querySelector("[data-extra-new]")?.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addNamedExtra();
+      }
+    });
+    if (!hasCustomCategory()) applyOptionBoxes();
     syncCategory();
     updateEmpty();
+    syncCustomCategory();
   }
 
   function watchOrders(nav) {

@@ -44,7 +44,7 @@
           {{if and .Product .Product.ImageURL}}
           <img src="{{imgThumb .Product.ImageURL}}" alt="" width="40" height="40">
           {{end}}
-          {{if .CageSize}}{{.Quantity}} × {{.Product.Name}} ({{.CageSize}}){{else if .WeightKg}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{printf "%g" .WeightKg}} kg pack)</span>{{else if .PackCans}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{.PackCans}}-can pack{{if .Flavor}} · {{.Flavor}}{{end}})</span>{{else}}{{.Quantity}}{{if and .Product .Product.PerKg}} kg{{else}}×{{end}} {{if .Product}}{{.Product.Name}}{{else}}item{{end}}{{if .Flavor}} <span class="admin-line-pack">({{.Flavor}})</span>{{end}}{{end}}{{if .Color}} <span class="admin-line-pack">({{.Color}})</span>{{end}}
+          {{if .CageSize}}{{.Quantity}} × {{.Product.Name}} ({{.CageSize}}){{else if .WeightKg}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{.DisplayWeight}})</span>{{else if .PackCans}}{{.Quantity}} × {{if .Product}}{{.Product.Name}}{{else}}item{{end}} <span class="admin-line-pack">({{.PackCans}}-can pack{{if .Flavor}} · {{.Flavor}}{{end}})</span>{{else}}{{.Quantity}}{{if and .Product .Product.PerKg}} kg{{else}}×{{end}} {{if .Product}}{{.Product.Name}}{{else}}item{{end}}{{if .Flavor}} <span class="admin-line-pack">({{.Flavor}})</span>{{end}}{{end}}{{if .Color}} <span class="admin-line-pack">({{.Color}})</span>{{end}}{{if .ExtraSummary}} <span class="admin-line-pack">({{.ExtraSummary}})</span>{{end}}
         </span>
         <span>{{money .TotalPrice}}</span>
       </li>

@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -145,14 +146,14 @@ func (c PetCategory) SizeLegend() string {
 
 func (c PetCategory) SizeHint() string {
 	if c.AccessorySizing() {
-		return "Add options only when this item comes in more than one size. Use millimetres for chains (3 mm, 4 mm) or clothing sizes (M, L, XL). Each option has its own price and stock. Leave this empty for one-size items."
+		return "Add options only when this item comes in more than one size. Use millimetres for chains (3 mm, 4 mm), clothing sizes (M, L, XL), pack names (1 bag, half bag) or weights in kg (2.5 kg). Each option has its own price and stock. Leave this empty for one-size items."
 	}
 	return "Add each size with its own price and stock. Customers choose a size before adding to cart."
 }
 
 func (c PetCategory) SizePlaceholder() string {
 	if c.AccessorySizing() {
-		return "e.g. 3 mm or XL"
+		return "e.g. 3 mm, XL, 1 bag or 2.5 kg"
 	}
 	return "e.g. Medium · 90 × 60 cm"
 }
@@ -280,9 +281,65 @@ type ProductWeight struct {
 	ID        string
 	ProductID string
 	Kg        float64
+	// Label is the pack name shown to shoppers, e.g. "1 bag" or "Half bag".
+	// Empty means the weight is shown on its own ("15 kg").
+	Label     string
 	Price     float64
 	Available bool
 	Selected  bool
+}
+
+// DisplayLabel is what customers see for a weight option.
+func (w ProductWeight) DisplayLabel() string {
+	if label := strings.TrimSpace(w.Label); label != "" {
+		return label
+	}
+	return strconv.FormatFloat(w.Kg, 'g', -1, 64) + " kg"
+}
+
+// SoldAsBag is true when the option is named as a bag (or other pack name)
+// instead of a plain kg size.
+func (w ProductWeight) SoldAsBag() bool {
+	return strings.TrimSpace(w.Label) != ""
+}
+
+// BagPreset is the admin dropdown value that matches a stored pack name.
+func (w ProductWeight) BagPreset() string {
+	switch strings.ToLower(strings.TrimSpace(w.Label)) {
+	case "1 bag", "1bag":
+		return "1 bag"
+	case "half bag", "1/2 bag", "½ bag":
+		return "Half bag"
+	case "quarter bag", "1/4 bag":
+		return "Quarter bag"
+	case "":
+		return ""
+	default:
+		return "__custom__"
+	}
+}
+
+// BagStockUnits is how much of the product stock one of these packs uses.
+// 1 bag = 1, half bag = 0.5, quarter bag = 0.25. A custom name that starts
+// with a number (e.g. "2 bags") uses that number; anything else uses 1.
+func BagStockUnits(label string) float64 {
+	switch strings.ToLower(strings.TrimSpace(label)) {
+	case "1 bag", "1bag", "one bag":
+		return 1
+	case "half bag", "1/2 bag", "½ bag":
+		return 0.5
+	case "quarter bag", "1/4 bag":
+		return 0.25
+	}
+	fields := strings.Fields(strings.TrimSpace(label))
+	if len(fields) == 0 {
+		return 1
+	}
+	n, err := strconv.ParseFloat(strings.ReplaceAll(fields[0], ",", ""), 64)
+	if err != nil || n <= 0 || n > 999999.99 {
+		return 1
+	}
+	return n
 }
 
 type ProductSize struct {
@@ -290,6 +347,118 @@ type ProductSize struct {
 	Price    float64 `json:"price"`
 	Quantity int     `json:"quantity"`
 	Selected bool    `json:"-"`
+}
+
+// ExtraChoice is a named list the admin invented, e.g. Material: Cotton, Nylon.
+type ExtraChoice struct {
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
+}
+
+// ExtraPick is the value a customer chose for one extra option.
+type ExtraPick struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+var reservedExtraNames = map[string]string{
+	"size": "Sizes", "sizes": "Sizes",
+	"color": "Colours", "colors": "Colours", "colour": "Colours", "colours": "Colours",
+	"flavor": "Flavours", "flavors": "Flavours", "flavour": "Flavours", "flavours": "Flavours",
+	"volume": "Volume", "ml": "Volume",
+	"bag": "Bags / kg", "bags": "Bags / kg", "kg": "Bags / kg", "weight": "Bags / kg", "weights": "Bags / kg",
+	"can": "Can packs", "cans": "Can packs", "pack": "Can packs", "packs": "Can packs",
+}
+
+// ContainsMarkup reports text that looks like HTML, JS, or a data URL payload.
+func ContainsMarkup(s string) bool {
+	if strings.ContainsAny(s, "<>`") {
+		return true
+	}
+	lower := strings.ToLower(s)
+	return strings.Contains(lower, "javascript:") || strings.Contains(lower, "data:text/html")
+}
+
+func choiceRuneOK(r rune) bool {
+	switch r {
+	case ' ', '-', '_', '.', '/', '+', '\'', '&', '(', ')', ',':
+		return true
+	}
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// SafeChoiceLabel is for short shop labels: colours, flavours, sizes, pack
+// names, and custom option values. HTML and scripts are rejected.
+func SafeChoiceLabel(raw string, max int) (string, string) {
+	s := strings.Join(strings.Fields(strings.TrimSpace(raw)), " ")
+	if s == "" {
+		return "", "this field cannot be empty"
+	}
+	if max <= 0 {
+		max = 40
+	}
+	if len([]rune(s)) > max {
+		return "", "must be " + strconv.Itoa(max) + " characters or fewer"
+	}
+	if ContainsMarkup(s) {
+		return "", "HTML and scripts are not allowed"
+	}
+	for _, r := range s {
+		if !choiceRuneOK(r) {
+			return "", "use letters, numbers and simple punctuation only"
+		}
+	}
+	return s, ""
+}
+
+// SafeShopText is for product name and description. Tags and scripts are
+// rejected; ordinary punctuation is allowed.
+func SafeShopText(raw string, max int, allowNewlines bool) (string, string) {
+	s := strings.TrimSpace(raw)
+	if allowNewlines {
+		s = strings.ReplaceAll(s, "\r\n", "\n")
+		s = strings.ReplaceAll(s, "\r", "\n")
+	} else {
+		s = strings.Join(strings.Fields(s), " ")
+	}
+	if ContainsMarkup(s) {
+		return "", "HTML and scripts are not allowed"
+	}
+	for _, r := range s {
+		if r == 0 || (r < 32 && r != '\n' && r != '\t') {
+			return "", "this text contains characters that are not allowed"
+		}
+	}
+	if max > 0 && len([]rune(s)) > max {
+		return "", "must be " + strconv.Itoa(max) + " characters or fewer"
+	}
+	return s, ""
+}
+
+// NormalizeExtraName cleans a custom option label. Empty or reserved names
+// (the built-in pills) are rejected so the admin uses the matching pill.
+func NormalizeExtraName(raw string) (string, string) {
+	name, err := SafeChoiceLabel(raw, 40)
+	if err != "" {
+		if strings.TrimSpace(raw) == "" {
+			return "", "give the option a name, for example Material or Scent"
+		}
+		if err == "use letters, numbers and simple punctuation only" {
+			return "", "option names can use letters, numbers, spaces and hyphens"
+		}
+		return "", err
+	}
+	for _, r := range name {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == ' ' || r == '-' || r == '_' {
+			continue
+		}
+		return "", "option names can use letters, numbers, spaces and hyphens"
+	}
+	key := strings.ToLower(name)
+	if builtIn, ok := reservedExtraNames[key]; ok {
+		return "", "use the " + builtIn + " button for that option"
+	}
+	return name, ""
 }
 
 type Product struct {
@@ -301,6 +470,7 @@ type Product struct {
 	Sizes         []ProductSize
 	Flavors       []string
 	Colors        []string
+	ExtraChoices  []ExtraChoice
 	ProductStatus ProductStatus
 	Price         float64
 	Quantity      int
@@ -325,6 +495,29 @@ type Product struct {
 
 func (p Product) IsNew() bool {
 	return !p.CreatedAt.IsZero() && time.Since(p.CreatedAt) < 21*24*time.Hour
+}
+
+func (p Product) ExtraValues(name string) []string {
+	for _, extra := range p.ExtraChoices {
+		if strings.EqualFold(extra.Name, name) {
+			return extra.Values
+		}
+	}
+	return nil
+}
+
+// WeightStockIsBags is true when every pack is named as a bag, so stock is
+// counted in bag units (1 bag = 1, half bag = 0.5) rather than kilograms.
+func (p Product) WeightStockIsBags() bool {
+	if len(p.Weights) == 0 {
+		return false
+	}
+	for _, w := range p.Weights {
+		if !w.SoldAsBag() {
+			return false
+		}
+	}
+	return true
 }
 
 type Cart struct {
@@ -393,9 +586,34 @@ type OrderItem struct {
 	Color        string
 	PackCans     int     // cans per unit (0 = single unit / not a pack)
 	WeightKg     float64 // kg per unit (0 = not sold by weight option)
+	WeightLabel  string      // pack name shown at checkout ("1 bag"); empty = kg
+	Extras       []ExtraPick // custom options chosen at checkout
 	PricePerItem float64
 	TotalPrice   float64
 	Product      *Product
+}
+
+// DisplayWeight is the pack name on an order line.
+func (i OrderItem) DisplayWeight() string {
+	if i.WeightKg <= 0 {
+		return ""
+	}
+	if label := strings.TrimSpace(i.WeightLabel); label != "" {
+		return label
+	}
+	return strconv.FormatFloat(i.WeightKg, 'g', -1, 64) + " kg"
+}
+
+// ExtraSummary is "Material: Cotton · Scent: Rose" for order lines.
+func (i OrderItem) ExtraSummary() string {
+	parts := make([]string, 0, len(i.Extras))
+	for _, extra := range i.Extras {
+		if extra.Name == "" || extra.Value == "" {
+			continue
+		}
+		parts = append(parts, extra.Name+": "+extra.Value)
+	}
+	return strings.Join(parts, " · ")
 }
 
 type ProductFilter struct {

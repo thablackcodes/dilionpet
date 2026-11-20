@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -55,8 +56,10 @@ type CheckoutItem struct {
 	Flavor    string  `json:"flavor"`
 	Color     string  `json:"color"`
 	Quantity  int     `json:"qty"`
-	Cans      int     `json:"cans"`   // 0 = single unit; >0 = cans per pack
-	Weight    float64 `json:"weight"` // 0 = single unit; >0 = kg per option
+	Cans        int     `json:"cans"`        // 0 = single unit; >0 = cans per pack
+	Weight      float64            `json:"weight"`      // 0 = single unit; >0 = kg per option
+	WeightLabel string             `json:"weightLabel"` // bag name when the customer picked a bag pack
+	Extras      []models.ExtraPick `json:"extras"`
 }
 
 func (s *OrderService) Checkout(ctx context.Context, sessionID string, in CheckoutInput) (*models.Order, error) {
@@ -79,6 +82,8 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		flavor     string
 		color      string
 		weightKg   float64 // 0 for a single unit, N for an N-kg option
+		weightLabel string // pack name shown at checkout ("1 bag"), may be empty
+		extras     []models.ExtraPick
 		unitPrice  float64
 		total      float64
 	}
@@ -86,6 +91,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	var serverTotal float64
 
 	for _, item := range in.Items {
+		var weightLabel string
 		if item.ProductID == "" || item.Quantity < 1 {
 			return nil, ErrProductMissing
 		}
@@ -100,7 +106,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		if err != nil {
 			return nil, err
 		}
-		if p.HasWeights && item.Weight <= 0 {
+		if p.HasWeights && item.Weight <= 0 && strings.TrimSpace(item.WeightLabel) == "" {
 			return nil, ErrInvalidVariant
 		}
 
@@ -139,6 +145,35 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 				return nil, ErrInvalidVariant
 			}
 		}
+		pickedExtra := map[string]string{}
+		for _, extra := range item.Extras {
+			name := strings.ToLower(strings.TrimSpace(extra.Name))
+			value := strings.TrimSpace(extra.Value)
+			if name != "" && value != "" {
+				pickedExtra[name] = value
+			}
+		}
+		var extras []models.ExtraPick
+		for _, extra := range p.ExtraChoices {
+			if len(extra.Values) == 0 {
+				continue
+			}
+			want := pickedExtra[strings.ToLower(extra.Name)]
+			if want == "" && len(extra.Values) == 1 {
+				want = extra.Values[0]
+			}
+			found := ""
+			for _, value := range extra.Values {
+				if strings.EqualFold(value, want) {
+					found = value
+					break
+				}
+			}
+			if found == "" {
+				return nil, ErrInvalidVariant
+			}
+			extras = append(extras, models.ExtraPick{Name: extra.Name, Value: found})
+		}
 		unitPrice := p.Price
 		if item.Size != "" {
 			found := false
@@ -168,24 +203,36 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 				return nil, err
 			}
 			stockUnits = float64(item.Cans)
-		} else if item.Weight > 0 {
-			err := s.pool.QueryRow(ctx,
-				`SELECT price FROM product_weights WHERE product_id = $1 AND kg = $2`,
-				item.ProductID, item.Weight).Scan(&unitPrice)
+		} else if item.Weight > 0 || strings.TrimSpace(item.WeightLabel) != "" {
+			var kg float64
+			var label string
+			wantLabel := strings.TrimSpace(item.WeightLabel)
+			if wantLabel != "" {
+				err = s.pool.QueryRow(ctx,
+					`SELECT price, kg, label FROM product_weights WHERE product_id = $1 AND lower(label) = lower($2)`,
+					item.ProductID, wantLabel).Scan(&unitPrice, &kg, &label)
+			} else {
+				err = s.pool.QueryRow(ctx,
+					`SELECT price, kg, label FROM product_weights WHERE product_id = $1 AND kg = $2 AND label = ''`,
+					item.ProductID, item.Weight).Scan(&unitPrice, &kg, &label)
+			}
 			if err == pgx.ErrNoRows {
 				return nil, ErrInvalidVariant
 			}
 			if err != nil {
 				return nil, err
 			}
-			stockUnits = item.Weight
+			weightLabel = strings.TrimSpace(label)
+			stockUnits = kg
 		}
 
 		if p.ProductStatus != models.StatusAvailable {
 			return nil, ErrOutOfStock
 		}
-		if item.Weight > 0 {
-			stockUsedKg := weightStockNeeded(item.Quantity, item.Weight)
+		weightKg := 0.0
+		if item.Weight > 0 || weightLabel != "" {
+			weightKg = stockUnits
+			stockUsedKg := weightStockNeeded(item.Quantity, stockUnits)
 			if p.WeightStockKg+0.000001 < stockUsedKg {
 				return nil, ErrOutOfStock
 			}
@@ -197,7 +244,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		}
 		lineTotal := float64(item.Quantity) * unitPrice
 		serverTotal += lineTotal
-		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: item.Weight, cageSize: item.Size, flavor: flavor, color: color, unitPrice: unitPrice, total: lineTotal})
+		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: weightKg, weightLabel: weightLabel, extras: extras, cageSize: item.Size, flavor: flavor, color: color, unitPrice: unitPrice, total: lineTotal})
 	}
 
 	if math.Abs(serverTotal-in.ClientTotal) > 1 {
@@ -227,10 +274,14 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 
 	orderItems := make([]models.OrderItem, 0, len(lines))
 	for _, ln := range lines {
+		extrasJSON, marshalErr := json.Marshal(ln.extras)
+		if marshalErr != nil {
+			return nil, marshalErr
+		}
 		_, err = tx.Exec(ctx, `
-			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, price_per_item, total_price, cage_size, flavor, color)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.unitPrice, ln.total, ln.cageSize, ln.flavor, ln.color)
+			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, weight_label, price_per_item, total_price, cage_size, flavor, color, extras)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.weightLabel, ln.unitPrice, ln.total, ln.cageSize, ln.flavor, ln.color, extrasJSON)
 		if err != nil {
 			return nil, err
 		}
@@ -285,6 +336,8 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			Flavor:       ln.flavor,
 			Color:        ln.color,
 			WeightKg:     ln.weightKg,
+			WeightLabel:  ln.weightLabel,
+			Extras:       ln.extras,
 			PricePerItem: ln.unitPrice,
 			TotalPrice:   ln.total,
 			Product:      &p,
@@ -446,7 +499,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.price_per_item, oi.total_price, oi.cage_size, oi.flavor, oi.color,
+		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.weight_label, oi.price_per_item, oi.total_price, oi.cage_size, oi.flavor, oi.color, COALESCE(oi.extras, '[]'::jsonb),
 		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
@@ -461,8 +514,12 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var item models.OrderItem
 		var name, img string
 		var perKg bool
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.Flavor, &item.Color, &name, &perKg, &img); err != nil {
+		var extras []byte
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.WeightLabel, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.Flavor, &item.Color, &extras, &name, &perKg, &img); err != nil {
 			return nil, err
+		}
+		if len(extras) > 0 {
+			_ = json.Unmarshal(extras, &item.Extras)
 		}
 		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}
 		items = append(items, item)

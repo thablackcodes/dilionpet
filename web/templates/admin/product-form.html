@@ -1,30 +1,48 @@
 {{define "admin-product-form.html"}}
 {{template "admin-shell-start" .}}
 {{template "admin-nav" .}}
-<main class="admin-main admin-narrow">
+<main class="admin-main admin-narrow admin-product-page">
+  <p class="admin-kicker">Catalogue</p>
   <h1>{{if .Product.ID}}Edit product{{else}}New product{{end}}</h1>
   {{if .Error}}<p class="admin-error" role="alert">{{.Error}}</p>{{end}}
   {{with .Product}}
-  <form class="admin-form" method="post" action="{{if .ID}}/admin/products/{{.ID}}{{else}}/admin/products{{end}}" enctype="multipart/form-data">
-    <label>
-      Name
-      <input name="name" required value="{{.Name}}">
-    </label>
-    <label>
-      Product description
-      <textarea name="description" rows="4" placeholder="What it is, who it is for, and how to use it.">{{.Description}}</textarea>
-    </label>
-    <p class="muted">This text shows on the shop cards and the product page.</p>
-    <div class="admin-grid-2">
+  <form class="admin-form admin-product-form" method="post" action="{{if .ID}}/admin/products/{{.ID}}{{else}}/admin/products{{end}}" enctype="multipart/form-data">
+    <section class="admin-form-section">
+      <h2>Details</h2>
       <label>
-        Category
-        <select name="category" required data-category-select>
-          {{range $.Categories}}
-          <option value="{{.}}" data-size-options="{{.SupportsSizes}}" data-size-required="{{.RequiresSizes}}" data-size-kind="{{if .AccessorySizing}}accessory{{else}}standard{{end}}" data-weight-options="{{.SupportsWeights}}" data-can-options="{{.SupportsCans}}" data-volume-options="{{.SupportsVolume}}" {{if eq $.Product.Category .}}selected{{end}}>{{categoryLabel .}}</option>
-          {{end}}
-        </select>
-        <input name="new_category" placeholder="Or add a category (e.g. PETS PERFUME)" maxlength="40" pattern="[A-Za-z][A-Za-z0-9 _-]{0,39}" value="{{$.CustomCategory}}" data-new-category>
-        <small class="muted">Enter a new category here when it is not in the list.</small>
+        Name
+        <input name="name" required maxlength="120" value="{{.Name}}" placeholder="e.g. Adult dog food">
+      </label>
+      <label>
+        Description
+        <textarea name="description" rows="4" placeholder="What it is, who it is for, and how to use it.">{{.Description}}</textarea>
+        <small class="muted">Shown on shop cards and the product page.</small>
+      </label>
+    </section>
+
+    <section class="admin-form-section">
+      <h2>Listing</h2>
+      <div class="admin-grid-2">
+        <label>
+          Category
+          <select name="category" required data-category-select>
+            {{range $.CategoryChoices}}
+            <option value="{{.Category}}" data-builtin="{{.Category.IsBuiltin}}" data-group="{{.Group}}" data-size-options="{{.Options.Sizes}}" data-size-required="{{.Options.RequiresSizes}}" data-size-kind="{{if .Options.AccessorySizing}}accessory{{else}}standard{{end}}" data-weight-options="{{.Options.Weights}}" data-can-options="{{.Options.Cans}}" data-volume-options="{{.Options.Volume}}" data-color-options="{{.Options.Colors}}" data-flavor-options="{{.Options.Flavors}}" data-extra-options="{{.Options.ExtrasAttr}}" {{if eq $.Product.Category .Category}}selected{{end}}>{{categoryLabel .Category}}</option>
+            {{end}}
+          </select>
+        </label>
+        <label>
+          Status
+          <select name="status" required>
+            <option value="AVAILABLE" {{if eq .ProductStatus "AVAILABLE"}}selected{{end}}>In stock</option>
+            <option value="OUT_OF_STOCK" {{if eq .ProductStatus "OUT_OF_STOCK"}}selected{{end}}>Out of stock</option>
+            <option value="SOLD" {{if eq .ProductStatus "SOLD"}}selected{{end}}>Sold</option>
+          </select>
+        </label>
+      </div>
+      <label>
+        New category <span class="muted">(optional)</span>
+        <input name="new_category" placeholder="Only if it is not in the list, e.g. Pets perfume" maxlength="40" pattern="[A-Za-z][A-Za-z0-9 _-]{0,39}" value="{{$.CustomCategory}}" data-new-category>
       </label>
       <label data-category-group{{if not $.CustomCategory}} hidden{{end}}>
         Shop section
@@ -34,64 +52,109 @@
           <option value="{{.ID}}" {{if eq $.CategoryGroup .ID}}selected{{end}}>{{.Label}}</option>
           {{end}}
         </select>
-        <small class="muted">New categories need a shop section so customers can find them in the store.</small>
+        <small class="muted">Customers find new categories in this aisle of the shop.</small>
       </label>
-      <label>
-        Status
-        <select name="status" required>
-          <option value="AVAILABLE" {{if eq .ProductStatus "AVAILABLE"}}selected{{end}}>In stock</option>
-          <option value="OUT_OF_STOCK" {{if eq .ProductStatus "OUT_OF_STOCK"}}selected{{end}}>Out of stock</option>
-          <option value="SOLD" {{if eq .ProductStatus "SOLD"}}selected{{end}}>Sold</option>
-        </select>
-      </label>
-    </div>
+    </section>
 
-    <div class="admin-grid-2" data-base-fields{{if and .Category.RequiresSizes .Sizes}} hidden{{end}}>
-      <label data-unit-price-field{{if or .Weights .Sizes}} hidden{{end}}>
-        <span data-price-label>Price (₦)</span>
-        <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input{{if or .Weights .Sizes}} disabled{{end}}>
-      </label>
-      <label data-stock-field{{if .Sizes}} hidden{{end}}>
-        <span data-quantity-label>Quantity</span>
-        <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if .Sizes}} disabled{{end}}>
-      </label>
-    </div>
-    <p class="muted admin-upload-hint" data-price-hint{{if or .Weights .Sizes}} hidden{{end}}>The price customers pay for one unit.</p>
-    <p class="muted admin-upload-hint" data-stock-hint{{if .Sizes}} hidden{{end}}>Enter how many units you have in stock.</p>
-    <div data-volume-section{{if not .Category.SupportsVolume}} hidden{{end}}>
-      <label>
-        Product volume (ml)
-        <input name="volume_ml" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 250" value="{{if .VolumeML}}{{.VolumeML}}{{end}}" data-volume-input{{if .Category.SupportsVolume}} required{{end}}>
-      </label>
-      <p class="muted admin-upload-hint">Enter the volume of one bottle. Customers will see it in the shop and on the product page.</p>
-    </div>
+    <section class="admin-form-section admin-category-options" data-category-options>
+      <input type="hidden" name="opts" value="1">
+      <h2>What customers can choose</h2>
+      <p class="muted admin-upload-hint">Turn on every option this product needs. Add your own if something is missing — Material, Scent, Age, and so on. The matching fields open below, and the set is remembered for the whole category.</p>
+      <div class="admin-option-toggles" data-option-toggles>
+        <button type="button" class="admin-option-toggle" data-option-toggle="sizes" aria-pressed="false">Sizes</button>
+        <button type="button" class="admin-option-toggle" data-option-toggle="colors" aria-pressed="false">Colours</button>
+        <button type="button" class="admin-option-toggle" data-option-toggle="flavors" aria-pressed="false">Flavours</button>
+        <button type="button" class="admin-option-toggle" data-option-toggle="volume" aria-pressed="false">Volume</button>
+        <button type="button" class="admin-option-toggle" data-option-toggle="weights" aria-pressed="false">Bags / kg</button>
+        <button type="button" class="admin-option-toggle" data-option-toggle="cans" aria-pressed="false">Can packs</button>
+        {{range $.CatOptions.Extras}}
+        <button type="button" class="admin-option-toggle" data-extra-name="{{.}}" aria-pressed="false">{{.}}</button>
+        {{end}}
+      </div>
+      <div class="admin-extra-add">
+        <input type="text" data-extra-new maxlength="40" autocomplete="off" spellcheck="false" placeholder="Add an option, e.g. Material">
+        <button type="button" class="admin-variant-add" data-extra-add disabled>+ Add</button>
+      </div>
+      {{if $.CatOptions.Sizes}}<input type="hidden" name="opt_sizes" value="1">{{end}}
+      {{if $.CatOptions.Colors}}<input type="hidden" name="opt_colors" value="1">{{end}}
+      {{if $.CatOptions.Flavors}}<input type="hidden" name="opt_flavors" value="1">{{end}}
+      {{if $.CatOptions.Volume}}<input type="hidden" name="opt_volume" value="1">{{end}}
+      {{if $.CatOptions.Weights}}<input type="hidden" name="opt_weights" value="1">{{end}}
+      {{if $.CatOptions.Cans}}<input type="hidden" name="opt_cans" value="1">{{end}}
+      {{range $.CatOptions.Extras}}<input type="hidden" name="opt_extra" value="{{.}}">{{end}}
+    </section>
+
+    <section class="admin-form-section" data-pricing-section>
+      <h2>Price &amp; stock</h2>
+      <div class="admin-grid-2" data-base-fields{{if and $.CatOptions.RequiresSizes .Sizes}} hidden{{end}}>
+        <label data-unit-price-field{{if or .Weights .Sizes}} hidden{{end}}>
+          <span data-price-label>Price (₦)</span>
+          <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input{{if or .Weights .Sizes}} disabled{{end}}>
+          <small class="muted admin-upload-hint" data-price-hint{{if or .Weights .Sizes}} hidden{{end}}>Price for one unit.</small>
+        </label>
+        <label data-stock-field{{if .Sizes}} hidden{{end}}>
+          <span data-quantity-label>Quantity in stock</span>
+          <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if .Sizes}} disabled{{end}}>
+          <small class="muted admin-upload-hint" data-stock-hint{{if .Sizes}} hidden{{end}}>How many units you have.</small>
+        </label>
+      </div>
+      <div data-volume-section{{if not $.CatOptions.Volume}} hidden{{end}}>
+        <label>
+          Volume (ml)
+          <input name="volume_ml" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 250" value="{{if .VolumeML}}{{.VolumeML}}{{end}}" data-volume-input{{if $.CatOptions.Volume}} required{{end}}>
+          <small class="muted">Shown on the shop card and product page.</small>
+        </label>
+      </div>
+    </section>
 
     <div class="admin-variants" data-variants>
-      <fieldset class="admin-variant-card" data-variant-section="weight"{{if not .Category.SupportsWeights}} hidden{{end}}>
-        <legend>Weight-based pack sizes</legend>
-        <p class="muted admin-upload-hint">Add the pack sizes customers can choose. Enter the price once for each pack size. Stock above is the total kg available across all packs.</p>
+      <fieldset class="admin-variant-card" data-variant-section="weight"{{if not $.CatOptions.Weights}} hidden{{end}}>
+        <legend>Bags &amp; pack sizes</legend>
+        <p class="muted admin-upload-hint">Each row is one choice for the customer. Bags use 1, half, or a name you type. Stock above is in bag units (half bag = 0.5).</p>
         <div class="admin-variant-rows" data-variant-rows="weight">
           {{range .Weights}}
-          <div class="admin-variant-row">
+          <div class="admin-variant-row admin-weight-row">
             <label>
-              Weight (kg)
-              <input name="weight_kg" required type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1" value="{{printf "%g" .Kg}}">
+              Sold as
+              <select name="weight_kind" data-weight-kind>
+                <option value="kg" {{if not .SoldAsBag}}selected{{end}}>Kilograms (kg)</option>
+                <option value="bag" {{if .SoldAsBag}}selected{{end}}>Bags</option>
+              </select>
+            </label>
+            <div class="admin-weight-bag" data-weight-bag-fields{{if not .SoldAsBag}} hidden{{end}}>
+              <label>
+                Pack name
+                <select name="weight_bag" data-weight-bag>
+                  <option value="1 bag" {{if eq .BagPreset "1 bag"}}selected{{end}}>1 bag</option>
+                  <option value="Half bag" {{if eq .BagPreset "Half bag"}}selected{{end}}>Half bag</option>
+                  <option value="Quarter bag" {{if eq .BagPreset "Quarter bag"}}selected{{end}}>Quarter bag</option>
+                  <option value="__custom__" {{if eq .BagPreset "__custom__"}}selected{{end}}>Other…</option>
+                </select>
+              </label>
+              <label{{if ne .BagPreset "__custom__"}} hidden{{end}} data-weight-custom-wrap>
+                Your pack name
+                <input name="weight_label" data-weight-label maxlength="40" placeholder="e.g. 2 bags" value="{{if eq .BagPreset "__custom__"}}{{.Label}}{{end}}">
+              </label>
+            </div>
+            <label data-weight-kg-wrap{{if .SoldAsBag}} hidden{{end}}>
+              <span data-weight-kg-label>Weight (kg)</span>
+              <input name="weight_kg" {{if not .SoldAsBag}}required{{end}} type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1" value="{{if not .SoldAsBag}}{{printf "%g" .Kg}}{{end}}">
             </label>
             <label>
               Price (₦)
               <input name="weight_price" required type="number" min="0" step="1" placeholder="0" value="{{printf "%.0f" .Price}}">
             </label>
-            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove weight option">×</button>
+            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove pack size">×</button>
           </div>
           {{end}}
         </div>
-        <button type="button" class="admin-variant-add" data-variant-add="weight">+ Add weight</button>
-        <p class="admin-variant-empty" data-variant-empty="weight">No weight options yet. Use the unit price above, or add a weight to price by pack size.</p>
+        <button type="button" class="admin-variant-add" data-variant-add="weight">+ Add pack size</button>
+        <p class="admin-variant-empty" data-variant-empty="weight">No pack sizes yet.</p>
       </fieldset>
 
-      <fieldset class="admin-variant-card" data-variant-section="cans"{{if not .Category.SupportsCans}} hidden{{end}}>
-        <legend>Can packs <span class="muted">(canned food only)</span></legend>
-        <p class="muted admin-upload-hint">Enter the total price of the pack. Price per can is calculated for you — a ₦15,000 6-can pack shows as ₦2,500 / can to customers.</p>
+      <fieldset class="admin-variant-card" data-variant-section="cans"{{if not $.CatOptions.Cans}} hidden{{end}}>
+        <legend>Can packs</legend>
+        <p class="muted admin-upload-hint">Enter the pack price. A ₦15,000 6-can pack shows as ₦2,500 / can to customers.</p>
         <div class="admin-variant-rows" data-variant-rows="cans">
           {{range .Packs}}
           <div class="admin-variant-row admin-pack-row">
@@ -109,34 +172,41 @@
           {{end}}
         </div>
         <button type="button" class="admin-variant-add" data-variant-add="cans">+ Add can pack</button>
-        <p class="admin-variant-empty" data-variant-empty="cans">No can packs — the single-can price above is used.</p>
+        <p class="admin-variant-empty" data-variant-empty="cans">No can packs — the single-can price is used.</p>
       </fieldset>
 
-      <fieldset class="admin-variant-card" data-variant-section="flavors"{{if not .Category.SupportsFlavors}} hidden{{end}}>
-        <legend>Flavours <span class="muted">(optional)</span></legend>
-        <p class="muted admin-upload-hint">Add the flavours customers can choose, for example Chicken, Beef or Tuna. They show on the product page and in the order.</p>
-        <div class="admin-variant-rows" data-variant-rows="flavors">
-          {{range .Flavors}}
-          <div class="admin-variant-row">
-            <label>
-              Flavour
-              <input name="flavor" maxlength="40" placeholder="e.g. Chicken" value="{{.}}">
-            </label>
-            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove flavour">×</button>
+      <fieldset class="admin-variant-card" data-variant-section="flavors"{{if not $.CatOptions.Flavors}} hidden{{end}}>
+        <legend>Flavours</legend>
+        <p class="muted admin-upload-hint">Tap a flavour, or type several separated by commas.</p>
+        <div class="admin-tag-input" data-tag-input="flavor" data-tag-max="20">
+          <div class="admin-tag-suggestions" data-tag-suggestions>
+            <button type="button" data-tag-suggest="Chicken">Chicken</button>
+            <button type="button" data-tag-suggest="Beef">Beef</button>
+            <button type="button" data-tag-suggest="Fish">Fish</button>
+            <button type="button" data-tag-suggest="Tuna">Tuna</button>
+            <button type="button" data-tag-suggest="Salmon">Salmon</button>
+            <button type="button" data-tag-suggest="Lamb">Lamb</button>
+            <button type="button" data-tag-suggest="Turkey">Turkey</button>
+            <button type="button" data-tag-suggest="Liver">Liver</button>
+            <button type="button" data-tag-suggest="Mixed">Mixed</button>
           </div>
-          {{end}}
+          <div class="admin-tag-chips" data-tag-chips>
+            {{range .Flavors}}
+            <span class="admin-tag-chip">{{.}}<input type="hidden" name="flavor" value="{{.}}"><button type="button" data-tag-remove aria-label="Remove {{.}}">×</button></span>
+            {{end}}
+          </div>
+          <input type="text" data-tag-entry placeholder="Type or paste flavours">
         </div>
-        <button type="button" class="admin-variant-add" data-variant-add="flavors">+ Add flavour</button>
-        <p class="admin-variant-empty" data-variant-empty="flavors">No flavours yet — customers only see the product name.</p>
+        <p class="admin-variant-empty" data-variant-empty="flavors">No flavours yet.</p>
       </fieldset>
 
-      <fieldset class="admin-variant-card" data-variant-section="sizes"{{if not .Category.SupportsSizes}} hidden{{end}}>
-        <legend data-size-legend>{{.Category.SizeLegend}}</legend>
-        <p class="muted admin-upload-hint" data-size-hint>{{.Category.SizeHint}}</p>
+      <fieldset class="admin-variant-card" data-variant-section="sizes"{{if not $.CatOptions.Sizes}} hidden{{end}}>
+        <legend data-size-legend>{{$.CatOptions.SizeLegend}}</legend>
+        <p class="muted admin-upload-hint" data-size-hint>{{$.CatOptions.SizeHint}}</p>
         <div class="admin-variant-rows" data-variant-rows="sizes">
         {{range .Sizes}}
         <div class="admin-variant-row admin-size-row">
-          <label>Size<input name="size_label" maxlength="120" placeholder="{{$.Product.Category.SizePlaceholder}}" value="{{.Label}}" required></label>
+          <label>Size<input name="size_label" maxlength="120" placeholder="{{$.CatOptions.SizePlaceholder}}" value="{{.Label}}" required></label>
           <label>Price (₦)<input name="size_price" type="number" min="0" max="99999999" step="1" value="{{printf "%.0f" .Price}}" required></label>
           <label>Stock<input name="size_quantity" type="number" min="0" max="1000000" step="1" value="{{.Quantity}}" required></label>
           <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove size">×</button>
@@ -144,26 +214,65 @@
         {{end}}
         </div>
         <button type="button" class="admin-variant-add" data-variant-add="sizes">+ Add size</button>
-        <p class="admin-variant-empty" data-variant-empty="sizes">{{if .Category.RequiresSizes}}Add at least one size.{{else}}No sizes yet — the unit price above is used.{{end}}</p>
+        <p class="admin-variant-empty" data-variant-empty="sizes">{{if $.CatOptions.RequiresSizes}}Add at least one size.{{else}}No sizes yet — the unit price above is used.{{end}}</p>
       </fieldset>
 
-      <fieldset class="admin-variant-card" data-variant-section="colors"{{if not .Category.AccessorySizing}} hidden{{end}}>
-        <legend>Colors <span class="muted">(optional)</span></legend>
-        <p class="muted admin-upload-hint">Add the colors customers can choose for this accessory. They show on the product page and in the order.</p>
-        <div class="admin-variant-rows" data-variant-rows="colors">
-          {{range .Colors}}
-          <div class="admin-variant-row">
-            <label>
-              Color
-              <input name="color" maxlength="40" placeholder="e.g. Blue" value="{{.}}">
-            </label>
-            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove color">×</button>
+      <fieldset class="admin-variant-card" data-variant-section="colors"{{if not $.CatOptions.Colors}} hidden{{end}}>
+        <legend>Colours</legend>
+        <p class="muted admin-upload-hint">Tap a colour, paste a list, or type one that is not in the list.</p>
+        <div class="admin-tag-input" data-tag-input="color" data-tag-max="20">
+          <div class="admin-tag-suggestions" data-tag-suggestions>
+            <button type="button" data-tag-suggest="Black">Black</button>
+            <button type="button" data-tag-suggest="White">White</button>
+            <button type="button" data-tag-suggest="Grey">Grey</button>
+            <button type="button" data-tag-suggest="Silver">Silver</button>
+            <button type="button" data-tag-suggest="Gold">Gold</button>
+            <button type="button" data-tag-suggest="Brown">Brown</button>
+            <button type="button" data-tag-suggest="Beige">Beige</button>
+            <button type="button" data-tag-suggest="Red">Red</button>
+            <button type="button" data-tag-suggest="Blue">Blue</button>
+            <button type="button" data-tag-suggest="Green">Green</button>
+            <button type="button" data-tag-suggest="Pink">Pink</button>
+            <button type="button" data-tag-suggest="Yellow">Yellow</button>
+            <button type="button" data-tag-suggest="Orange">Orange</button>
+            <button type="button" data-tag-suggest="Purple">Purple</button>
+            <button type="button" data-tag-suggest="Navy">Navy</button>
+            <button type="button" data-tag-suggest="Cream">Cream</button>
+            <button type="button" data-tag-suggest="Mixed">Mixed</button>
           </div>
-          {{end}}
+          <div class="admin-tag-chips" data-tag-chips>
+            {{range .Colors}}
+            <span class="admin-tag-chip">{{.}}<input type="hidden" name="color" value="{{.}}"><button type="button" data-tag-remove aria-label="Remove {{.}}">×</button></span>
+            {{end}}
+          </div>
+          <input type="text" data-tag-entry placeholder="Type or paste colours">
         </div>
-        <button type="button" class="admin-variant-add" data-variant-add="colors">+ Add color</button>
-        <p class="admin-variant-empty" data-variant-empty="colors">No colors yet — customers will not be asked to choose one.</p>
+        <p class="admin-variant-empty" data-variant-empty="colors">No colours yet.</p>
       </fieldset>
+      {{range $extra := $.CatOptions.Extras}}
+      <fieldset class="admin-variant-card" data-extra-section="{{$extra}}">
+        <legend>{{$extra}}</legend>
+        <p class="muted admin-upload-hint">Type the {{$extra}} choices customers can pick, separated by commas.</p>
+        <div class="admin-tag-input" data-tag-input="extra_value:{{$extra}}" data-tag-max="20">
+          <div class="admin-tag-chips" data-tag-chips>
+            {{range $.Product.ExtraValues $extra}}
+            <span class="admin-tag-chip">{{.}}<input type="hidden" name="extra_value:{{$extra}}" value="{{.}}"><button type="button" data-tag-remove aria-label="Remove {{.}}">×</button></span>
+            {{end}}
+          </div>
+          <input type="text" data-tag-entry placeholder="Type {{$extra}} choices">
+        </div>
+      </fieldset>
+      {{end}}
+      <template data-extra-section-template>
+        <fieldset class="admin-variant-card" data-extra-section>
+          <legend></legend>
+          <p class="muted admin-upload-hint">Type the choices customers can pick, separated by commas.</p>
+          <div class="admin-tag-input" data-tag-input="" data-tag-max="20">
+            <div class="admin-tag-chips" data-tag-chips></div>
+            <input type="text" data-tag-entry placeholder="Type choices">
+          </div>
+        </fieldset>
+      </template>
       <template data-variant-template="sizes">
         <div class="admin-variant-row admin-size-row">
           <label>Size<input name="size_label" maxlength="120" placeholder="e.g. 3 mm or XL" required></label>
@@ -172,37 +281,39 @@
           <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove size">×</button>
         </div>
       </template>
-      <template data-variant-template="flavors">
-        <div class="admin-variant-row">
-          <label>
-            Flavour
-            <input name="flavor" maxlength="40" placeholder="e.g. Chicken">
-          </label>
-          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove flavour">×</button>
-        </div>
-      </template>
-
-      <template data-variant-template="colors">
-        <div class="admin-variant-row">
-          <label>
-            Color
-            <input name="color" maxlength="40" placeholder="e.g. Blue">
-          </label>
-          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove color">×</button>
-        </div>
-      </template>
-
       <template data-variant-template="weight">
-        <div class="admin-variant-row">
+        <div class="admin-variant-row admin-weight-row">
           <label>
-            Weight (kg)
+            Sold as
+            <select name="weight_kind" data-weight-kind>
+              <option value="kg" selected>Kilograms (kg)</option>
+              <option value="bag">Bags</option>
+            </select>
+          </label>
+          <div class="admin-weight-bag" data-weight-bag-fields hidden>
+            <label>
+              Pack name
+              <select name="weight_bag" data-weight-bag>
+                <option value="1 bag" selected>1 bag</option>
+                <option value="Half bag">Half bag</option>
+                <option value="Quarter bag">Quarter bag</option>
+                <option value="__custom__">Other…</option>
+              </select>
+            </label>
+            <label hidden data-weight-custom-wrap>
+              Your pack name
+              <input name="weight_label" data-weight-label maxlength="40" placeholder="e.g. 2 bags">
+            </label>
+          </div>
+          <label data-weight-kg-wrap>
+            <span data-weight-kg-label>Weight (kg)</span>
             <input name="weight_kg" required type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="1">
           </label>
           <label>
             Price (₦)
             <input name="weight_price" required type="number" min="0" step="1" placeholder="0">
           </label>
-          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove weight option">×</button>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove pack size">×</button>
         </div>
       </template>
 
@@ -222,30 +333,32 @@
       </template>
     </div>
 
-    <div class="admin-upload" data-gallery>
-      <p class="admin-upload-label">Product photos <span class="muted">(up to 5)</span></p>
-      <p class="muted admin-upload-hint">Add one or more photos. The first photo is the main one shown in the shop; tap the ✕ on any photo to remove it.</p>
-      <div class="admin-gallery" data-gallery-grid>
-        {{range .Images}}
-        <div class="admin-gallery-item" data-gallery-item data-id="{{.ID}}">
-          <img src="{{imgThumb .ImageURL}}" alt="Product photo">
-          <input type="hidden" name="keep_image" value="{{.ID}}">
-          <button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>
+    <section class="admin-form-section">
+      <h2>Photos</h2>
+      <div class="admin-upload" data-gallery>
+        <p class="muted admin-upload-hint">Up to 5 photos. The first is the main shop image.</p>
+        <div class="admin-gallery" data-gallery-grid>
+          {{range .Images}}
+          <div class="admin-gallery-item" data-gallery-item data-id="{{.ID}}">
+            <img src="{{imgThumb .ImageURL}}" alt="Product photo">
+            <input type="hidden" name="keep_image" value="{{.ID}}">
+            <button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>
+          </div>
+          {{end}}
         </div>
-        {{end}}
+        <label class="admin-upload-btn" data-images-btn>
+          <input type="file" name="images" accept="image/*" multiple data-images-input>
+          <span>Add photos</span>
+        </label>
       </div>
-      <label class="admin-upload-btn" data-images-btn>
-        <input type="file" name="images" accept="image/*" multiple data-images-input>
-        <span>Add photos</span>
+      <label class="admin-check">
+        <input type="checkbox" name="featured" value="1" {{if .Featured}}checked{{end}}>
+        Featured on the homepage
       </label>
-    </div>
+    </section>
 
-    <label class="admin-check">
-      <input type="checkbox" name="featured" value="1" {{if .Featured}}checked{{end}}>
-      Featured on homepage
-    </label>
     <div class="admin-form-actions">
-      <button type="submit" class="admin-btn">Save</button>
+      <button type="submit" class="admin-btn">Save product</button>
       <a class="admin-btn admin-btn-ghost" href="/admin/products">Cancel</a>
     </div>
   </form>

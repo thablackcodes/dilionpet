@@ -36,29 +36,41 @@ func adminCfg(r *http.Request) *config.Config {
 }
 
 type adminData struct {
-	Title          string
-	Active         string
-	Flash          string
-	Error          string
-	Products       []models.Product
-	Product        *models.Product
-	Orders         []models.Order
-	Order          *models.Order
-	Filter         models.ProductFilter
-	OrderFilter    services.AdminOrderFilter
-	Categories     []models.PetCategory
-	ShopGroups     []models.ShopGroup
-	CategoryGroup  string
-	CustomCategory string
-	Statuses       []models.ProductStatus
-	OrderStatuses  []models.OrderStatus
-	PayStatuses    []models.PaymentStatus
-	Total          int
-	TotalPages     int
-	Page           int
-	Stats          adminStats
-	FormEmail      string
-	Contact        models.ContactInfo
+	Title           string
+	Active          string
+	Flash           string
+	Error           string
+	Products        []models.Product
+	Product         *models.Product
+	Orders          []models.Order
+	Order           *models.Order
+	Filter          models.ProductFilter
+	OrderFilter     services.AdminOrderFilter
+	Categories      []models.PetCategory
+	CategoryChoices []categoryChoice
+	ShopGroups      []models.ShopGroup
+	CategoryGroup   string
+	CustomCategory  string
+	// CatOptions are the resolved option flags for the selected category.
+	CatOptions    models.CategoryOptions
+	CatOptionsSet bool
+	Statuses      []models.ProductStatus
+	OrderStatuses []models.OrderStatus
+	PayStatuses   []models.PaymentStatus
+	Total         int
+	TotalPages    int
+	Page          int
+	Stats         adminStats
+	FormEmail     string
+	Contact       models.ContactInfo
+}
+
+type categoryChoice struct {
+	Category models.PetCategory
+	Options  models.CategoryOptions
+	// Group is the shop section stored for a custom category, so the form can
+	// prefill it instead of asking again.
+	Group string
 }
 
 type dayBar struct {
@@ -89,9 +101,12 @@ type adminStats struct {
 
 func (h *Handlers) adminRender(w http.ResponseWriter, r *http.Request, name string, data adminData) {
 	categories := models.AllCategories()
-	if groups, err := h.Products.CategoryGroups(r.Context()); err != nil {
+	groups, err := h.Products.CategoryGroups(r.Context())
+	if err != nil {
 		h.Logger.Error("admin category groups", "err", err)
-	} else if len(groups) > 0 {
+		groups = nil
+	}
+	if len(groups) > 0 {
 		extra := make([]string, 0, len(groups))
 		for category := range groups {
 			extra = append(extra, category)
@@ -99,6 +114,22 @@ func (h *Handlers) adminRender(w http.ResponseWriter, r *http.Request, name stri
 		categories = models.CategoriesWithExtra(categories, extra)
 	}
 	data.Categories = categories
+	options, err := h.Products.CategoryOptions(r.Context())
+	if err != nil {
+		h.Logger.Error("admin category options", "err", err)
+		options = nil
+	}
+	data.CategoryChoices = make([]categoryChoice, 0, len(categories))
+	for _, category := range categories {
+		data.CategoryChoices = append(data.CategoryChoices, categoryChoice{
+			Category: category,
+			Options:  models.ResolveCategoryOptions(category, options),
+			Group:    groups[string(category)],
+		})
+	}
+	if data.Product != nil && !data.CatOptionsSet {
+		data.CatOptions = models.ResolveCategoryOptions(data.Product.Category, options)
+	}
 	data.ShopGroups = models.ShopGroups()
 	data.Statuses = []models.ProductStatus{
 		models.StatusAvailable, models.StatusOutOfStock, models.StatusSold,
@@ -336,6 +367,8 @@ func (h *Handlers) AdminProductCreate(w http.ResponseWriter, r *http.Request) {
 			Product:        productFromInput(in),
 			CategoryGroup:  in.CategoryGroup,
 			CustomCategory: customCategoryFor(in.Category),
+			CatOptions:     in.Options,
+			CatOptionsSet:  in.OptionsSet,
 			Error:          errMsg,
 		})
 		return
@@ -348,11 +381,14 @@ func (h *Handlers) AdminProductCreate(w http.ResponseWriter, r *http.Request) {
 			Product:        productFromInput(in),
 			CategoryGroup:  in.CategoryGroup,
 			CustomCategory: customCategoryFor(in.Category),
+			CatOptions:     in.Options,
+			CatOptionsSet:  in.OptionsSet,
 			Error:          productSaveError(err),
 		})
 		return
 	}
 	h.saveCategoryGroup(r, in)
+	h.saveCategoryOptions(r, in)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Created "+p.Name), http.StatusSeeOther)
 }
 
@@ -406,6 +442,8 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 			Product:        h.productFormSnapshot(r.Context(), id, in),
 			CategoryGroup:  in.CategoryGroup,
 			CustomCategory: customCategoryFor(in.Category),
+			CatOptions:     in.Options,
+			CatOptionsSet:  in.OptionsSet,
 			Error:          errMsg,
 		})
 		return
@@ -418,6 +456,8 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 			Product:        h.productFormSnapshot(r.Context(), id, in),
 			CategoryGroup:  in.CategoryGroup,
 			CustomCategory: customCategoryFor(in.Category),
+			CatOptions:     in.Options,
+			CatOptionsSet:  in.OptionsSet,
 			Error:          productSaveError(err),
 		})
 		return
@@ -427,6 +467,7 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.saveCategoryGroup(r, in)
+	h.saveCategoryOptions(r, in)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Updated "+p.Name), http.StatusSeeOther)
 }
 
@@ -581,6 +622,9 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	category := models.PetCategory(r.FormValue("category"))
 	groupID := ""
 	if custom := strings.TrimSpace(r.FormValue("new_category")); custom != "" {
+		if models.ContainsMarkup(custom) {
+			return services.ProductInput{}, "HTML and scripts are not allowed in the category name"
+		}
 		category = models.PetCategory(normalizeCategoryToken(custom))
 		if !category.Valid() {
 			return services.ProductInput{}, "category names can use letters, numbers, spaces, hyphens and underscores (40 characters max)"
@@ -592,7 +636,33 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			}
 		}
 	}
-	cannedCategory := category == models.CategoryCannedFood || category == models.CategoryCatCannedFood
+	opts := models.CategoryOptions{
+		Sizes:   r.FormValue("opt_sizes") != "",
+		Colors:  r.FormValue("opt_colors") != "",
+		Weights: r.FormValue("opt_weights") != "",
+		Cans:    r.FormValue("opt_cans") != "",
+		Flavors: r.FormValue("opt_flavors") != "",
+		Volume:  r.FormValue("opt_volume") != "",
+	}
+	var extraNames []string
+	seenExtraName := map[string]bool{}
+	for _, raw := range r.Form["opt_extra"] {
+		name, nerr := models.NormalizeExtraName(raw)
+		if nerr != "" {
+			return services.ProductInput{}, nerr
+		}
+		key := strings.ToLower(name)
+		if seenExtraName[key] {
+			continue
+		}
+		seenExtraName[key] = true
+		extraNames = append(extraNames, name)
+	}
+	if len(extraNames) > 8 {
+		return services.ProductInput{}, "you can add up to 8 extra options"
+	}
+	opts.Extras = extraNames
+	cannedCategory := opts.Cans
 	if cannedCategory {
 		canSizes := r.Form["pack_cans"]
 		canPrices := r.Form["pack_price"]
@@ -621,34 +691,70 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 
 	var weights []services.ProductWeightInput
-	if category.SupportsWeights() {
+	if opts.Weights {
 		kgs := r.Form["weight_kg"]
 		kgPrices := r.Form["weight_price"]
-		for i, rawKg := range kgs {
-			rawKg = strings.TrimSpace(rawKg)
-			rawPrice := ""
-			if i < len(kgPrices) {
-				rawPrice = strings.TrimSpace(kgPrices[i])
+		kinds := r.Form["weight_kind"]
+		bags := r.Form["weight_bag"]
+		labels := r.Form["weight_label"]
+		formAt := func(ss []string, i int) string {
+			if i < len(ss) {
+				return strings.TrimSpace(ss[i])
 			}
-			if rawKg == "" && rawPrice == "" {
+			return ""
+		}
+		n := len(kgPrices)
+		if len(kgs) > n {
+			n = len(kgs)
+		}
+		if len(kinds) > n {
+			n = len(kinds)
+		}
+		for i := 0; i < n; i++ {
+			rawKg := formAt(kgs, i)
+			rawPrice := formAt(kgPrices, i)
+			kind := strings.ToLower(formAt(kinds, i))
+			if kind == "" {
+				kind = "kg"
+			}
+			if rawKg == "" && rawPrice == "" && kind != "bag" {
 				continue
 			}
-			kg, kerr := strconv.ParseFloat(rawKg, 64)
-			if kerr != nil || kg <= 0 {
-				return services.ProductInput{}, "each weight option needs a size in kg (greater than 0)"
-			}
 			price, perr := strconv.ParseFloat(rawPrice, 64)
-			if perr != nil {
-				return services.ProductInput{}, fmt.Sprintf("price for the %g kg option must be a number", kg)
+			if rawPrice == "" || perr != nil {
+				return services.ProductInput{}, "price for each pack must be a number"
 			}
 			if price < 0 {
-				return services.ProductInput{}, fmt.Sprintf("price for the %g kg option must be ≥ 0", kg)
+				return services.ProductInput{}, "price for each pack must be ≥ 0"
 			}
-			weights = append(weights, services.ProductWeightInput{Kg: kg, Price: price})
+			label := ""
+			var kg float64
+			if kind == "bag" {
+				bag := formAt(bags, i)
+				if bag == "__custom__" {
+					label = formAt(labels, i)
+				} else {
+					label = bag
+				}
+				if label == "" {
+					return services.ProductInput{}, "each bag option needs a name, for example 1 bag or Half bag"
+				}
+				if len([]rune(label)) > 40 {
+					return services.ProductInput{}, "pack names must be 40 characters or fewer"
+				}
+				kg = models.BagStockUnits(label)
+			} else {
+				parsed, kerr := strconv.ParseFloat(rawKg, 64)
+				if kerr != nil || parsed <= 0 {
+					return services.ProductInput{}, "each kg option needs a size in kg (greater than 0)"
+				}
+				kg = parsed
+			}
+			weights = append(weights, services.ProductWeightInput{Kg: kg, Label: label, Price: price})
 		}
 	}
 	volumeML := 0
-	if category.SupportsVolume() {
+	if opts.Volume {
 		value, err := strconv.Atoi(strings.TrimSpace(r.FormValue("volume_ml")))
 		if err != nil || value <= 0 || value > 1000000 {
 			return services.ProductInput{}, "volume must be a whole number between 1 and 1,000,000 ml"
@@ -656,7 +762,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		volumeML = value
 	}
 	var flavors []string
-	if category.SupportsFlavors() {
+	if opts.Flavors {
 		seen := map[string]bool{}
 		for _, raw := range r.Form["flavor"] {
 			name := strings.TrimSpace(raw)
@@ -672,7 +778,7 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		}
 	}
 	var colors []string
-	if category.AccessorySizing() {
+	if opts.Colors {
 		seen := map[string]bool{}
 		for _, raw := range r.Form["color"] {
 			name := strings.TrimSpace(raw)
@@ -687,9 +793,27 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			colors = append(colors, name)
 		}
 	}
+	var extraChoices []models.ExtraChoice
+	for _, extraName := range extraNames {
+		seen := map[string]bool{}
+		var values []string
+		for _, raw := range r.Form["extra_value:"+extraName] {
+			value := strings.TrimSpace(raw)
+			if value == "" {
+				continue
+			}
+			key := strings.ToLower(value)
+			if seen[key] {
+				return services.ProductInput{}, "each " + extraName + " choice must be unique"
+			}
+			seen[key] = true
+			values = append(values, value)
+		}
+		extraChoices = append(extraChoices, models.ExtraChoice{Name: extraName, Values: values})
+	}
 
 	var sizes []models.ProductSize
-	if category.SupportsSizes() {
+	if opts.Sizes {
 		labels, prices, stocks := r.Form["size_label"], r.Form["size_price"], r.Form["size_quantity"]
 		for i, label := range labels {
 			if i >= len(prices) || i >= len(stocks) {
@@ -754,12 +878,15 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Sizes:         sizes,
 		Flavors:       flavors,
 		Colors:        colors,
+		ExtraChoices:  extraChoices,
 		CategoryGroup: groupID,
 		VolumeML:      volumeML,
 		Price:         price,
 		Quantity:      qty,
 		WeightStockKg: weightStockKg,
 		Category:      category,
+		Options:       opts,
+		OptionsSet:    r.FormValue("opts") != "",
 		PerKg:         r.FormValue("per_kg") == "1" || r.FormValue("per_kg") == "on",
 		Images:        images,
 		Packs:         packs,
@@ -802,6 +929,18 @@ func (h *Handlers) saveCategoryGroup(r *http.Request, in services.ProductInput) 
 	}
 }
 
+// saveCategoryOptions remembers which option sets a category offers. It runs
+// after the product is saved so a brand-new custom category has a product and
+// survives the orphan cleanup.
+func (h *Handlers) saveCategoryOptions(r *http.Request, in services.ProductInput) {
+	if !in.OptionsSet || in.Category == "" {
+		return
+	}
+	if err := h.Products.SetCategoryOptions(r.Context(), in.Category, in.Options); err != nil {
+		h.Logger.Error("save category options", "err", err)
+	}
+}
+
 func (h *Handlers) categoryGroupFor(r *http.Request, category models.PetCategory) string {
 	if category == "" || category.IsBuiltin() {
 		return ""
@@ -822,6 +961,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Sizes:         in.Sizes,
 		Flavors:       in.Flavors,
 		Colors:        in.Colors,
+		ExtraChoices:  in.ExtraChoices,
 		VolumeML:      in.VolumeML,
 		Price:         in.Price,
 		Quantity:      in.Quantity,
@@ -835,7 +975,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 		p.Packs = append(p.Packs, models.ProductPack{Cans: pk.Cans, Price: pk.Price})
 	}
 	for _, w := range in.Weights {
-		p.Weights = append(p.Weights, models.ProductWeight{Kg: w.Kg, Price: w.Price})
+		p.Weights = append(p.Weights, models.ProductWeight{Kg: w.Kg, Label: w.Label, Price: w.Price})
 	}
 	return p
 }

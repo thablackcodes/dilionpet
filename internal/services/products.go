@@ -38,7 +38,7 @@ const productSelect = `
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
 	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
 	       COALESCE((SELECT MIN(pp.price / pp.cans::numeric) FROM product_packs pp WHERE pp.product_id = p.id), 0),
-	       COALESCE(p.flavors, '[]'::jsonb), COALESCE(p.colors, '[]'::jsonb),
+	       COALESCE(p.flavors, '[]'::jsonb), COALESCE(p.colors, '[]'::jsonb), COALESCE(p.extra_choices, '[]'::jsonb),
 	       p.featured, p.created_at,
 	       COALESCE(r.avg_stars, 0), COALESCE(r.cnt, 0)
 	FROM products p
@@ -210,11 +210,11 @@ type scannable interface {
 func scanProduct(row scannable) (*models.Product, error) {
 	var p models.Product
 	var status, category string
-	var sizes, flavors, colors []byte
+	var sizes, flavors, colors, extras []byte
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
 		&category, &p.Size, &sizes, &p.VolumeML, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
-		&p.MinWeightKg, &p.MinPackPerCan, &flavors, &colors,
+		&p.MinWeightKg, &p.MinPackPerCan, &flavors, &colors, &extras,
 		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
 	)
@@ -231,6 +231,11 @@ func scanProduct(row scannable) (*models.Product, error) {
 	}
 	if len(colors) > 0 {
 		if err := json.Unmarshal(colors, &p.Colors); err != nil {
+			return nil, err
+		}
+	}
+	if len(extras) > 0 {
+		if err := json.Unmarshal(extras, &p.ExtraChoices); err != nil {
 			return nil, err
 		}
 	}
@@ -277,6 +282,7 @@ type ProductPackInput struct {
 
 type ProductWeightInput struct {
 	Kg    float64
+	Label string
 	Price float64
 }
 
@@ -288,7 +294,14 @@ type ProductInput struct {
 	Sizes         []models.ProductSize
 	Flavors       []string
 	Colors        []string
+	ExtraChoices  []models.ExtraChoice
 	CategoryGroup string // shop section for a custom category (not stored on the product)
+	// Options are the category flags the admin submitted with this form. They
+	// are saved per category by the handler, not on the product row.
+	Options models.CategoryOptions
+	// OptionsSet says the form included the category option checkboxes, so an
+	// all-false Options value means "nothing ticked" rather than "not sent".
+	OptionsSet    bool
 	Price         float64
 	Quantity      int
 	WeightStockKg float64
@@ -302,8 +315,12 @@ type ProductInput struct {
 }
 
 func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.Product, error) {
-	normalizeProductInput(&in)
-	if err := validateProductInput(in); err != nil {
+	opts, err := s.productCategoryOptions(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	normalizeProductInput(&in, opts)
+	if err := validateProductInput(&in, opts); err != nil {
 		return nil, err
 	}
 	if len(in.Images) > MaxProductImages {
@@ -361,8 +378,12 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 }
 
 func (s *ProductService) Update(ctx context.Context, id string, in ProductInput) (*models.Product, error) {
-	normalizeProductInput(&in)
-	if err := validateProductInput(in); err != nil {
+	opts, err := s.productCategoryOptions(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	normalizeProductInput(&in, opts)
+	if err := validateProductInput(&in, opts); err != nil {
 		return nil, err
 	}
 	if len(in.Images) > MaxProductImages {
@@ -461,6 +482,9 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 	if in.Colors == nil {
 		in.Colors = []string{}
 	}
+	if in.ExtraChoices == nil {
+		in.ExtraChoices = []models.ExtraChoice{}
+	}
 	sizes, err := json.Marshal(in.Sizes)
 	if err != nil {
 		return err
@@ -473,7 +497,11 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, flavors = $4, colors = $5 WHERE id = $1`, id, sizes, in.VolumeML, flavors, colors); err != nil {
+	extraChoices, err := json.Marshal(in.ExtraChoices)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, flavors = $4, colors = $5, extra_choices = $6 WHERE id = $1`, id, sizes, in.VolumeML, flavors, colors, extraChoices); err != nil {
 		return err
 	}
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
@@ -588,9 +616,9 @@ func (s *ProductService) replaceWeights(ctx context.Context, q execer, productID
 			continue
 		}
 		if _, err := q.Exec(ctx, `
-			INSERT INTO product_weights (id, product_id, kg, price, position)
-			VALUES ($1,$2,$3,$4,$5)
-		`, uuid.NewString(), productID, w.Kg, w.Price, i); err != nil {
+			INSERT INTO product_weights (id, product_id, kg, label, price, position)
+			VALUES ($1,$2,$3,$4,$5,$6)
+		`, uuid.NewString(), productID, w.Kg, strings.TrimSpace(w.Label), w.Price, i); err != nil {
 			return err
 		}
 	}
@@ -599,7 +627,7 @@ func (s *ProductService) replaceWeights(ctx context.Context, q execer, productID
 
 func (s *ProductService) Weights(ctx context.Context, productID string) ([]models.ProductWeight, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, product_id, kg, price
+		SELECT id, product_id, kg, label, price
 		FROM product_weights
 		WHERE product_id = $1
 		ORDER BY position, kg
@@ -611,7 +639,7 @@ func (s *ProductService) Weights(ctx context.Context, productID string) ([]model
 	var out []models.ProductWeight
 	for rows.Next() {
 		var w models.ProductWeight
-		if err := rows.Scan(&w.ID, &w.ProductID, &w.Kg, &w.Price); err != nil {
+		if err := rows.Scan(&w.ID, &w.ProductID, &w.Kg, &w.Label, &w.Price); err != nil {
 			return nil, err
 		}
 		out = append(out, w)
@@ -740,15 +768,107 @@ func (s *ProductService) SetCategoryGroup(ctx context.Context, category, groupID
 	return err
 }
 
-// cleanupCategoryGroups drops aisle mappings for custom categories that no
-// longer have products, so their shop chips disappear with the last item
-// instead of linking to an empty page forever.
+// cleanupCategoryGroups drops aisle mappings and option flags for custom
+// categories that no longer have products, so their shop chips disappear with
+// the last item instead of linking to an empty page forever.
 func (s *ProductService) cleanupCategoryGroups(ctx context.Context) {
 	// Best effort: a stale chip is harmless compared with failing the save.
 	_, _ = s.pool.Exec(ctx, `
 		DELETE FROM category_groups cg
 		WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.category::text = cg.category)
 	`)
+	_, _ = s.pool.Exec(ctx, `
+		DELETE FROM category_options co
+		WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.category::text = co.category)
+	`)
+}
+
+// CategoryOptions returns the flags the admin has customised, keyed by
+// category token. Categories without a row fall back to the code defaults.
+func (s *ProductService) CategoryOptions(ctx context.Context) (map[string]models.CategoryOptions, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT category, sizes, colors, weights, cans, flavors, volume, COALESCE(extras, '[]'::jsonb)
+		FROM category_options
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]models.CategoryOptions)
+	for rows.Next() {
+		var (
+			category string
+			opts     models.CategoryOptions
+		)
+		var extras []byte
+		if err := rows.Scan(&category, &opts.Sizes, &opts.Colors, &opts.Weights, &opts.Cans, &opts.Flavors, &opts.Volume, &extras); err != nil {
+			return nil, err
+		}
+		if len(extras) > 0 {
+			if err := json.Unmarshal(extras, &opts.Extras); err != nil {
+				return nil, err
+			}
+		}
+		out[category] = opts
+	}
+	return out, rows.Err()
+}
+
+func (s *ProductService) resolveCategoryOptions(ctx context.Context, category models.PetCategory) (models.CategoryOptions, error) {
+	if category == "" {
+		return models.CategoryOptions{}, nil
+	}
+	stored, err := s.CategoryOptions(ctx)
+	if err != nil {
+		return models.CategoryOptions{}, err
+	}
+	return models.ResolveCategoryOptions(category, stored), nil
+}
+
+// productCategoryOptions uses the flags submitted with the form when present.
+// The first save of a brand-new category has nothing in the database yet, so
+// trusting the stored row there would silently drop the options the admin just
+// ticked.
+func (s *ProductService) productCategoryOptions(ctx context.Context, in ProductInput) (models.CategoryOptions, error) {
+	if !in.OptionsSet {
+		return s.resolveCategoryOptions(ctx, in.Category)
+	}
+	opts := in.Options
+	opts.RequiresSizes = opts.Sizes && in.Category.RequiresSizes()
+	opts.AccessorySizing = opts.Sizes && (in.Category.AccessorySizing() || !in.Category.IsBuiltin())
+	opts.Extras = append([]string(nil), in.Options.Extras...)
+	return opts, nil
+}
+
+// SetCategoryOptions stores the option flags for a category. When they match
+// the built-in defaults the override is removed, so future code defaults still
+// reach categories the admin has not deliberately customised.
+func (s *ProductService) SetCategoryOptions(ctx context.Context, category models.PetCategory, opts models.CategoryOptions) error {
+	if category == "" || !category.Valid() {
+		return nil
+	}
+	if models.SameStored(opts, category.DefaultOptions()) {
+		_, err := s.pool.Exec(ctx, `DELETE FROM category_options WHERE category = $1`, string(category))
+		return err
+	}
+	extras, err := json.Marshal(opts.Extras)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO category_options (category, sizes, colors, weights, cans, flavors, volume, extras)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (category) DO UPDATE SET
+			sizes = EXCLUDED.sizes,
+			colors = EXCLUDED.colors,
+			weights = EXCLUDED.weights,
+			cans = EXCLUDED.cans,
+			flavors = EXCLUDED.flavors,
+			volume = EXCLUDED.volume,
+			extras = EXCLUDED.extras,
+			updated_at = NOW()
+	`, string(category), opts.Sizes, opts.Colors, opts.Weights, opts.Cans, opts.Flavors, opts.Volume, extras)
+	return err
 }
 
 type StockRow struct {
@@ -807,23 +927,23 @@ func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int,
 	return n, err
 }
 
-func normalizeProductInput(in *ProductInput) {
-	if !in.Category.SupportsVolume() {
+func normalizeProductInput(in *ProductInput, opts models.CategoryOptions) {
+	if !opts.Volume {
 		in.VolumeML = 0
 	}
 	in.Size = strings.TrimSpace(in.Size)
-	if !in.Category.SupportsSizes() {
+	if !opts.Sizes {
 		in.Size = ""
 		in.Sizes = nil
 	}
-	if !in.Category.SupportsWeights() {
+	if !opts.Weights {
 		in.Weights = nil
 		in.PerKg = false
 	}
-	if !in.Category.SupportsCans() {
+	if !opts.Cans {
 		in.Packs = nil
 	}
-	if !in.Category.SupportsFlavors() {
+	if !opts.Flavors {
 		in.Flavors = nil
 	}
 	seenFlavor := map[string]bool{}
@@ -841,7 +961,7 @@ func normalizeProductInput(in *ProductInput) {
 		flavors = append(flavors, f)
 	}
 	in.Flavors = flavors
-	if !in.Category.AccessorySizing() {
+	if !opts.Colors {
 		in.Colors = nil
 	}
 	seenColor := map[string]bool{}
@@ -858,6 +978,35 @@ func normalizeProductInput(in *ProductInput) {
 		}
 	}
 	in.Colors = colors
+	allowedExtras := map[string]bool{}
+	for _, name := range opts.Extras {
+		allowedExtras[strings.ToLower(name)] = true
+	}
+	var extras []models.ExtraChoice
+	if len(opts.Extras) > 0 {
+		for _, extra := range in.ExtraChoices {
+			name, nerr := models.NormalizeExtraName(extra.Name)
+			if nerr != "" || !allowedExtras[strings.ToLower(name)] {
+				continue
+			}
+			seen := map[string]bool{}
+			var values []string
+			for _, raw := range extra.Values {
+				value := strings.TrimSpace(raw)
+				if value == "" {
+					continue
+				}
+				key := strings.ToLower(value)
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				values = append(values, value)
+			}
+			extras = append(extras, models.ExtraChoice{Name: name, Values: values})
+		}
+	}
+	in.ExtraChoices = extras
 	if len(in.Sizes) > 0 {
 		in.Size = ""
 		in.Quantity = 0
@@ -889,9 +1038,19 @@ func normalizeProductInput(in *ProductInput) {
 	in.PerKg = true
 }
 
-func validateProductInput(in ProductInput) error {
+func validateProductInput(in *ProductInput, opts models.CategoryOptions) error {
+	name, nerr := models.SafeShopText(in.Name, 120, false)
 	if strings.TrimSpace(in.Name) == "" {
 		return fmt.Errorf("name is required")
+	}
+	if nerr != "" {
+		return fmt.Errorf("product name: %s", nerr)
+	}
+	in.Name = name
+	if desc, derr := models.SafeShopText(in.Description, 4000, true); derr != "" {
+		return fmt.Errorf("description: %s", derr)
+	} else {
+		in.Description = desc
 	}
 	if math.IsNaN(in.Price) || math.IsInf(in.Price, 0) || in.Price > 99999999.99 {
 		return fmt.Errorf("price must be a valid number no greater than 99,999,999.99")
@@ -908,21 +1067,27 @@ func validateProductInput(in ProductInput) error {
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
 	}
-	if in.Category.SupportsVolume() && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
+	if opts.Volume && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
 		return fmt.Errorf("product volume must be between 1 and 1,000,000 ml")
 	}
-	if in.Category.RequiresSizes() && in.Size == "" && len(in.Sizes) == 0 {
+	if opts.RequiresSizes && in.Size == "" && len(in.Sizes) == 0 {
 		return fmt.Errorf("add at least one size")
 	}
 	if len([]rune(in.Size)) > 120 {
 		return fmt.Errorf("size must be 120 characters or fewer")
 	}
 	seenSizes := map[string]bool{}
-	for _, size := range in.Sizes {
+	for i, size := range in.Sizes {
 		key := strings.ToLower(size.Label)
 		if key == "" || len([]rune(size.Label)) > 120 {
 			return fmt.Errorf("each size needs a label of 1–120 characters")
 		}
+		cleaned, lerr := models.SafeChoiceLabel(size.Label, 120)
+		if lerr != "" {
+			return fmt.Errorf("size: %s", lerr)
+		}
+		in.Sizes[i].Label = cleaned
+		key = strings.ToLower(cleaned)
 		if seenSizes[key] {
 			return fmt.Errorf("duplicate size")
 		}
@@ -940,15 +1105,44 @@ func validateProductInput(in ProductInput) error {
 	if len(in.Colors) > 20 {
 		return fmt.Errorf("you can add up to 20 colors")
 	}
-	for _, color := range in.Colors {
-		if len([]rune(color)) > 40 {
-			return fmt.Errorf("color names must be 40 characters or fewer")
+	for i, color := range in.Colors {
+		if cleaned, cerr := models.SafeChoiceLabel(color, 40); cerr != "" {
+			return fmt.Errorf("color: %s", cerr)
+		} else {
+			in.Colors[i] = cleaned
 		}
 	}
-	for _, f := range in.Flavors {
-		n := len([]rune(f))
-		if n < 1 || n > 40 {
-			return fmt.Errorf("each flavour needs a name of 1–40 characters")
+	for i, f := range in.Flavors {
+		if cleaned, ferr := models.SafeChoiceLabel(f, 40); ferr != "" {
+			return fmt.Errorf("flavour: %s", ferr)
+		} else {
+			in.Flavors[i] = cleaned
+		}
+	}
+	if len(in.ExtraChoices) > 8 {
+		return fmt.Errorf("you can add up to 8 extra options")
+	}
+	seenExtra := map[string]bool{}
+	for i, extra := range in.ExtraChoices {
+		name, nerr := models.NormalizeExtraName(extra.Name)
+		if nerr != "" {
+			return fmt.Errorf("%s", nerr)
+		}
+		in.ExtraChoices[i].Name = name
+		key := strings.ToLower(name)
+		if seenExtra[key] {
+			return fmt.Errorf("each extra option needs its own name")
+		}
+		seenExtra[key] = true
+		if len(extra.Values) > 20 {
+			return fmt.Errorf("you can add up to 20 choices for %s", name)
+		}
+		for j, value := range extra.Values {
+			cleaned, verr := models.SafeChoiceLabel(value, 40)
+			if verr != "" {
+				return fmt.Errorf("%s: %s", name, verr)
+			}
+			in.ExtraChoices[i].Values[j] = cleaned
 		}
 	}
 	seenCans := make(map[int]bool, len(in.Packs))
@@ -965,12 +1159,26 @@ func validateProductInput(in ProductInput) error {
 		seenCans[p.Cans] = true
 	}
 	seenKg := make(map[float64]bool, len(in.Weights))
-	for _, w := range in.Weights {
+	seenLabel := make(map[string]bool, len(in.Weights))
+	for i, w := range in.Weights {
 		if math.IsNaN(w.Kg) || math.IsInf(w.Kg, 0) || w.Kg <= 0 || w.Kg > 999999.99 || math.Abs(w.Kg*100-math.Round(w.Kg*100)) > 0.000001 {
 			return fmt.Errorf("weight must be positive and use at most two decimal places")
 		}
 		if math.IsNaN(w.Price) || math.IsInf(w.Price, 0) || w.Price < 0 || w.Price > 9999999999.99 {
 			return fmt.Errorf("weight price must be ≥ 0")
+		}
+		if label := strings.TrimSpace(w.Label); label != "" {
+			cleaned, lerr := models.SafeChoiceLabel(label, 40)
+			if lerr != "" {
+				return fmt.Errorf("pack name: %s", lerr)
+			}
+			in.Weights[i].Label = cleaned
+			key := strings.ToLower(cleaned)
+			if seenLabel[key] {
+				return fmt.Errorf("duplicate pack name")
+			}
+			seenLabel[key] = true
+			continue
 		}
 		if seenKg[w.Kg] {
 			return fmt.Errorf("duplicate weight option")

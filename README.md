@@ -72,6 +72,11 @@ Default credentials (override in `.env`):
 
 Admin can manage products (create / edit / delete), view all orders by reference, and update order + payment status.
 
+### Category options
+
+On the product form, "What customers can choose" decides which option sections a category offers: sizes (M/L/XL, 1 bag / half bag), colours, flavours, volume in ml, bag/weight sizes in kg, and can packs. Pick the options you want from the dropdown — the matching section opens below it. The flags are stored per category, so they apply to every product in it. Built-in categories start with their usual options; custom categories start empty. Saving a product with every option cleared removes the override and falls back to the built-in defaults.
+
+
 ## Features
 
 - Landing, shop with filters/search, product detail

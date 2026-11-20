@@ -40,7 +40,7 @@
         <p class="eyebrow">{{categoryLabel .Category}}</p>
         <h1>{{.Name}}</h1>
         {{if and (eq (printf "%s" .Category) "CAGES") .Size}}<p class="product-size"><strong>Size:</strong> {{.Size}}</p>{{end}}
-        {{if and .Category.SupportsVolume .VolumeML}}<p class="product-size"><strong>Volume:</strong> {{.VolumeML}} ml</p>{{end}}
+        {{if .VolumeML}}<p class="product-size"><strong>Volume:</strong> {{.VolumeML}} ml</p>{{end}}
         {{if .Flavors}}
         <p class="product-flavors" aria-label="Flavours">
           {{range .Flavors}}<span class="flavor-chip">{{.}}</span>{{end}}
@@ -51,7 +51,7 @@
         {{template "rating-widget" $}}
         <p class="lede">{{.Description}}</p>
         {{if .InStock}}
-        <p class="stock">{{if .Weights}}{{printf "%g" .WeightStockKg}} kg available{{else if .Packs}}{{.Quantity}} cans in stock{{else}}{{.Quantity}} in stock{{end}}</p>
+        <p class="stock">{{if .Weights}}{{printf "%g" .WeightStockKg}} {{if .WeightStockIsBags}}in stock{{else}}kg available{{end}}{{else if .Packs}}{{.Quantity}} cans in stock{{else}}{{.Quantity}} in stock{{end}}</p>
         <div class="add-block" data-pack-picker data-stock="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}">
           {{if gt (len .Flavors) 1}}
           <fieldset class="pack-picker">
@@ -65,6 +65,21 @@
           </fieldset>
           {{else if eq (len .Flavors) 1}}
           <input type="hidden" data-product-flavor="{{index .Flavors 0}}">
+          {{end}}
+          {{range $choice := .ExtraChoices}}
+          {{if gt (len $choice.Values) 1}}
+          <fieldset class="pack-picker">
+            <legend>Choose {{$choice.Name}}</legend>
+            {{range $i, $value := $choice.Values}}
+            <label class="pack-option">
+              <input type="radio" name="extra-{{$.Product.ID}}-{{$choice.Name}}" data-product-extra-name="{{$choice.Name}}" data-product-extra-value="{{$value}}" {{if eq $i 0}}checked{{end}}>
+              <span class="pack-option-name">{{$value}}</span>
+            </label>
+            {{end}}
+          </fieldset>
+          {{else if eq (len $choice.Values) 1}}
+          <input type="hidden" data-product-extra-name="{{$choice.Name}}" data-product-extra-value="{{index $choice.Values 0}}">
+          {{end}}
           {{end}}
           {{if .Colors}}
           <fieldset class="pack-picker">
@@ -94,8 +109,8 @@
             <legend>Choose a size</legend>
             {{range .Weights}}
             <label class="pack-option {{if not .Available}}is-disabled{{end}}">
-              <input type="radio" name="variant-{{$.Product.ID}}" value="{{printf "%g" .Kg}}" data-weight-kg="{{printf "%g" .Kg}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Available}}disabled{{end}}>
-              <span class="pack-option-name">{{printf "%g" .Kg}} kg</span>
+              <input type="radio" name="variant-{{$.Product.ID}}" value="{{printf "%g" .Kg}}" data-weight-kg="{{printf "%g" .Kg}}" data-weight-label="{{.DisplayLabel}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Available}}disabled{{end}}>
+              <span class="pack-option-name">{{.DisplayLabel}}</span>
               <span class="pack-option-price">{{money .Price}}</span>
               {{if not .Available}}<span class="pack-option-stock">Unavailable</span>{{end}}
             </label>

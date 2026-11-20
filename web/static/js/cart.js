@@ -34,7 +34,7 @@
       data.items.forEach((i) => {
         i.cans = Number(i.cans) || 0;
         i.weight = Number(i.weight) || 0;
-        if (!i.key) i.key = itemKey(i.id, i.cans, i.weight, i.size, i.flavor, i.color);
+        if (!i.key) i.key = itemKey(i.id, i.cans, i.weight, i.size, i.flavor, i.color, i.weightLabel, i.extras);
       });
       return data;
     } catch {
@@ -42,23 +42,36 @@
     }
   };
 
-  const itemKey = (id, cans, weight, size, flavor, color) => {
+  const extraKey = (extras) =>
+    (extras || [])
+      .map((extra) => (extra.name || "") + "=" + (extra.value || ""))
+      .sort()
+      .join("|");
+
+  const itemKey = (id, cans, weight, size, flavor, color, weightLabel, extras) => {
     const bits = [id];
     if (size) bits.push("s" + size);
     if (cans > 0) bits.push("c" + cans);
-    if (weight > 0) bits.push("w" + weight);
+    if (weightLabel) bits.push("wl" + weightLabel);
+    else if (weight > 0) bits.push("w" + weight);
     if (flavor) bits.push("f" + flavor);
     if (color) bits.push("col" + color);
+    const extraBits = extraKey(extras);
+    if (extraBits) bits.push("x" + extraBits);
     return bits.join(":");
   };
 
   const unitLabel = (i) => {
     const flavor = i.flavor ? `Flavour: ${escapeHtml(i.flavor)}` : "";
     const color = i.color ? `Color: ${escapeHtml(i.color)}` : "";
-    const extras = [flavor, color].filter(Boolean).join(" · ");
+    const extraLine = (i.extras || [])
+      .filter((extra) => extra.name && extra.value)
+      .map((extra) => escapeHtml(extra.name) + ": " + escapeHtml(extra.value))
+      .join(" · ");
+    const extras = [flavor, color, extraLine].filter(Boolean).join(" · ");
     if (i.size) return `Size: ${escapeHtml(i.size)}${extras ? " · " + extras : ""}`;
     if (i.cans > 0) return `${money(i.price / i.cans)} / can${extras ? " · " + extras : ""}`;
-    if (i.weight > 0) return `per ${i.weight} kg pack${extras ? " · " + extras : ""}`;
+    if (i.weight > 0) return `per ${escapeHtml(i.weightLabel || (i.weight + " kg"))}${extras ? " · " + extras : ""}`;
     if (extras) return extras;
     return i.perkg ? "per kg" : "each";
   };
@@ -76,16 +89,16 @@
   const subtotal = (cart = load()) =>
     cart.items.reduce((n, i) => n + (i.price || 0) * (i.qty || 0), 0);
 
-  const add = ({ id, name, price, image, perkg, cans, weight, size = "", flavor = "", color = "", qty = 1 }) => {
+  const add = ({ id, name, price, image, perkg, cans, weight, weightLabel = "", size = "", flavor = "", color = "", extras = [], qty = 1 }) => {
     if (!id) return load();
     const cart = load();
     const c = Math.max(0, parseInt(cans, 10) || 0);
     const w = Math.max(0, parseFloat(weight) || 0);
-    const key = itemKey(id, c, w, size, flavor, color);
+    const key = itemKey(id, c, w, size, flavor, color, weightLabel, extras);
     const existing = cart.items.find((i) => i.key === key);
     const q = Math.max(1, parseInt(qty, 10) || 1);
     if (existing) existing.qty += q;
-    else cart.items.push({ key, id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", cans: c, weight: w, size, flavor, color, qty: q });
+    else cart.items.push({ key, id, name, price: Number(price) || 0, image: image || "", perkg: perkg === "1", cans: c, weight: w, weightLabel, size, flavor, color, extras, qty: q });
     return save(cart);
   };
 
@@ -158,7 +171,7 @@
                 <div class="cart-product">
                   ${i.image ? `<img src="${thumbUrl(i.image)}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
-                    <h3>${escapeHtml(i.name)}${i.size ? ` <span class="cart-pack">${escapeHtml(i.size)}</span>` : ""}${i.flavor ? ` <span class="cart-pack">${escapeHtml(i.flavor)}</span>` : ""}${i.color ? ` <span class="cart-pack">${escapeHtml(i.color)}</span>` : ""}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${i.weight} kg pack</span>` : ""}</h3>
+                    <h3>${escapeHtml(i.name)}${i.size ? ` <span class="cart-pack">${escapeHtml(i.size)}</span>` : ""}${i.flavor ? ` <span class="cart-pack">${escapeHtml(i.flavor)}</span>` : ""}${i.color ? ` <span class="cart-pack">${escapeHtml(i.color)}</span>` : ""}${(i.extras || []).map((extra) => extra.value ? ` <span class="cart-pack">${escapeHtml(extra.name)}: ${escapeHtml(extra.value)}</span>` : "").join("")}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${escapeHtml(i.weightLabel || (i.weight + " kg"))}</span>` : ""}</h3>
                     <p class="cart-unit">${money(i.price)} ${unitLabel(i)}</p>
                     <button type="button" class="cart-remove" data-cart-remove="${i.key}">Remove</button>
                   </div>
@@ -208,7 +221,7 @@
         <ul class="checkout-lines">
           ${cart.items
             .map((i) => {
-              const extras = [i.size, i.flavor, i.color, i.cans > 0 ? `${i.cans}-can pack` : "", i.weight > 0 ? `${i.weight} kg pack` : ""].filter(Boolean);
+              const extras = [i.size, i.flavor, i.color, ...(i.extras || []).map((extra) => extra.value ? `${extra.name}: ${extra.value}` : ""), i.cans > 0 ? `${i.cans}-can pack` : "", i.weight > 0 ? (i.weightLabel || `${i.weight} kg`) : ""].filter(Boolean);
               const label = extras.length
                 ? `${i.qty} × ${escapeHtml(i.name)} (${extras.map(escapeHtml).join(" · ")})`
                 : `${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}`;
@@ -238,7 +251,7 @@
         form.appendChild(totalInput);
       }
       itemsInput.value = JSON.stringify(
-        cart.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0, weight: i.weight || 0, size: i.size || "", flavor: i.flavor || "", color: i.color || "" }))
+        cart.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0, weight: i.weight || 0, weightLabel: i.weightLabel || "", size: i.size || "", flavor: i.flavor || "", color: i.color || "", extras: i.extras || [] }))
       );
       totalInput.value = String(subtotal(cart));
 
@@ -246,7 +259,7 @@
         form.dataset.cartBound = "1";
         form.addEventListener("submit", () => {
           const c = load();
-          itemsInput.value = JSON.stringify(c.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0, weight: i.weight || 0, size: i.size || "", flavor: i.flavor || "", color: i.color || "" })));
+          itemsInput.value = JSON.stringify(c.items.map((i) => ({ id: i.id, qty: i.qty, cans: i.cans || 0, weight: i.weight || 0, weightLabel: i.weightLabel || "", size: i.size || "", flavor: i.flavor || "", color: i.color || "", extras: i.extras || [] })));
           totalInput.value = String(subtotal(c));
         });
       }
@@ -276,9 +289,11 @@
         const block = btn.closest("[data-pack-picker]");
         let cans = 0;
         let weight = 0;
+        let weightLabel = "";
         let size = "";
         let flavor = "";
         let color = "";
+        let extras = [];
         let price = btn.dataset.price || el.dataset.price;
         if (block) {
           const sel = block.querySelector("[data-pack-cans]:checked, [data-weight-kg]:checked, [data-product-size]:checked");
@@ -286,12 +301,24 @@
           if (sel) {
             cans = parseInt(sel.dataset.packCans, 10) || 0;
             weight = parseFloat(sel.dataset.weightKg) || 0;
+            weightLabel = sel.dataset.weightLabel || "";
             size = sel.dataset.productSize || "";
             price = sel.dataset.packPrice || price;
           }
           if (flavorEl) flavor = flavorEl.dataset.productFlavor || flavorEl.value || "";
           const colorEl = block.querySelector("[data-product-color]:checked");
           if (colorEl) color = colorEl.dataset.productColor || "";
+          extras = [...block.querySelectorAll("[data-product-extra-name]:checked, input[type=hidden][data-product-extra-name]")]
+            .map((el) => ({ name: el.dataset.productExtraName || "", value: el.dataset.productExtraValue || "" }))
+            .filter((extra) => extra.name && extra.value);
+          const extraGroups = [...block.querySelectorAll("fieldset")].filter((set) => set.querySelector("[data-product-extra-name]"));
+          for (const group of extraGroups) {
+            const choices = group.querySelectorAll("[data-product-extra-name]");
+            if (choices.length > 1 && !group.querySelector("[data-product-extra-name]:checked")) {
+              window.alert("Choose " + (group.querySelector("legend")?.textContent || "an option") + " before adding this product to your cart.");
+              return;
+            }
+          }
           const flavorChoices = block.querySelectorAll("[data-product-flavor]");
           if (flavorChoices.length > 1 && !flavor) {
             window.alert("Choose a flavour before adding this product to your cart.");
@@ -308,9 +335,11 @@
           perkg: btn.dataset.perkg !== undefined ? btn.dataset.perkg : el.dataset.perkg,
           cans,
           weight,
+          weightLabel,
           size,
           flavor,
           color,
+          extras,
           qty,
         });
         showToast("Added to cart", "ok");
