@@ -349,6 +349,18 @@ type ProductSize struct {
 	Selected bool    `json:"-"`
 }
 
+// ProductVolume is one bottle size (10 ml, 20 ml) with its own price and stock.
+type ProductVolume struct {
+	ML       int     `json:"ml"`
+	Price    float64 `json:"price"`
+	Quantity int     `json:"quantity"`
+	Selected bool    `json:"-"`
+}
+
+func (v ProductVolume) DisplayLabel() string {
+	return strconv.Itoa(v.ML) + " ml"
+}
+
 // ExtraChoice is a named list the admin invented, e.g. Material: Cotton, Nylon.
 type ExtraChoice struct {
 	Name   string   `json:"name"`
@@ -467,6 +479,7 @@ type Product struct {
 	Description   string
 	Size          string
 	VolumeML      int
+	Volumes       []ProductVolume
 	Sizes         []ProductSize
 	Flavors       []string
 	Colors        []string
@@ -582,10 +595,11 @@ type OrderItem struct {
 	ProductID    string
 	Quantity     int
 	CageSize     string
+	VolumeML     int
 	Flavor       string
 	Color        string
-	PackCans     int     // cans per unit (0 = single unit / not a pack)
-	WeightKg     float64 // kg per unit (0 = not sold by weight option)
+	PackCans     int         // cans per unit (0 = single unit / not a pack)
+	WeightKg     float64     // kg per unit (0 = not sold by weight option)
 	WeightLabel  string      // pack name shown at checkout ("1 bag"); empty = kg
 	Extras       []ExtraPick // custom options chosen at checkout
 	PricePerItem float64
@@ -602,6 +616,14 @@ func (i OrderItem) DisplayWeight() string {
 		return label
 	}
 	return strconv.FormatFloat(i.WeightKg, 'g', -1, 64) + " kg"
+}
+
+// DisplayVolume is the bottle size on an order line, e.g. "10 ml".
+func (i OrderItem) DisplayVolume() string {
+	if i.VolumeML <= 0 {
+		return ""
+	}
+	return strconv.Itoa(i.VolumeML) + " ml"
 }
 
 // ExtraSummary is "Material: Cotton · Scent: Rose" for order lines.

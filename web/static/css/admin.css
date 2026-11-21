@@ -916,6 +916,11 @@ textarea:focus-visible,
 .admin-tag-input [data-tag-entry] {
   width: 100%;
 }
+.admin-tag-input [data-tag-add]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 
 .admin-form-actions {
   display: flex;

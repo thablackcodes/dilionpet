@@ -319,14 +319,13 @@
     const requiresSizes = () => supportsSizes() && optionData().sizeRequired === "true";
     const accessorySizing = () =>
       supportsSizes() && (hasCustomCategory() ? true : optionData().sizeKind === "accessory");
-    const volumeSection = document.querySelector("[data-volume-section]");
-    const volumeInput = document.querySelector("[data-volume-input]");
     const supportsWeights = () => supports("weights", "weightOptions");
     const supportsCans = () => supports("cans", "canOptions");
     const supportsVolume = () => supports("volume", "volumeOptions");
     const supportsFlavors = () => supports("flavors", "flavorOptions");
     const supportsColors = () => supports("colors", "colorOptions");
     const sizesSection = variants.querySelector('[data-variant-section="sizes"]');
+    const volumeSection = variants.querySelector('[data-variant-section="volume"]');
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
     const cansSection = variants.querySelector('[data-variant-section="cans"]');
     const flavorsSection = variants.querySelector('[data-variant-section="flavors"]');
@@ -417,11 +416,12 @@
     function syncFields() {
       const canned = supportsCans();
       const hasSizeRows = supportsSizes() && sizesSection.querySelectorAll(".admin-variant-row").length > 0;
+      const hasVolumeRows = supportsVolume() && volumeSection?.querySelectorAll(".admin-variant-row").length > 0;
       const hasWeights = supportsWeights() && weightSection.querySelectorAll(".admin-variant-row").length > 0;
-      const derivedPrice = hasWeights || hasSizeRows;
-      if (baseFields) baseFields.hidden = hasSizeRows;
+      const derivedPrice = hasWeights || hasSizeRows || hasVolumeRows;
+      if (baseFields) baseFields.hidden = hasSizeRows || hasVolumeRows;
       showSection(unitPriceField, !derivedPrice);
-      showSection(stockField, !hasSizeRows);
+      showSection(stockField, !hasSizeRows && !hasVolumeRows);
       if (priceLabel) priceLabel.textContent = canned ? "Single can price (₦)" : "Price per unit (₦)";
       if (priceHint) {
         priceHint.hidden = derivedPrice;
@@ -434,7 +434,7 @@
         stockInput.inputMode = hasWeights ? "decimal" : "numeric";
       }
       if (stockHint) {
-        stockHint.hidden = hasSizeRows;
+        stockHint.hidden = hasSizeRows || hasVolumeRows;
         stockHint.textContent = canned
           ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
           : hasWeights
@@ -452,7 +452,6 @@
       const hasSizes = supportsSizes();
       const hasVolume = supportsVolume();
       showSection(volumeSection, hasVolume);
-      if (volumeInput) volumeInput.required = hasVolume;
       showSection(weightSection, supportsWeights());
       showSection(cansSection, canned);
       showSection(flavorsSection, supportsFlavors());
@@ -463,6 +462,9 @@
       });
       if (hasSizes && requiresSizes() && !sizesSection.querySelector(".admin-variant-row")) {
         sizesSection.querySelector('[data-variant-rows="sizes"]').appendChild(variants.querySelector('[data-variant-template="sizes"]').content.firstElementChild.cloneNode(true));
+      }
+      if (hasVolume && !volumeSection.querySelector(".admin-variant-row")) {
+        volumeSection.querySelector('[data-variant-rows="volume"]').appendChild(variants.querySelector('[data-variant-template="volume"]').content.firstElementChild.cloneNode(true));
       }
       syncSizeCopy();
       updateEmpty();
@@ -511,6 +513,10 @@
         updateEmpty();
       };
 
+      const addBtn = root.querySelector("[data-tag-add]");
+      const syncAdd = () => {
+        if (addBtn) addBtn.disabled = !String(entry.value || "").trim();
+      };
       const add = (name) => {
         name = String(name || "").trim();
         if (!name || has(name)) return false;
@@ -547,6 +553,7 @@
       const commitEntry = () => {
         splitTags(entry.value).forEach(add);
         entry.value = "";
+        syncAdd();
       };
 
       entry.addEventListener("keydown", (event) => {
@@ -559,12 +566,14 @@
         }
       });
       entry.addEventListener("input", () => {
+        syncAdd();
         if (!/[,;]/.test(entry.value)) return;
         const parts = splitTags(entry.value);
         const keepLast = !/[,;]\s*$/.test(entry.value);
         const leftover = keepLast ? parts.pop() || "" : "";
         parts.forEach(add);
         entry.value = leftover;
+        syncAdd();
       });
       entry.addEventListener("paste", (event) => {
         const text = event.clipboardData?.getData("text") || "";
@@ -575,6 +584,11 @@
       entry.addEventListener("blur", commitEntry);
       root.closest("form")?.addEventListener("submit", commitEntry);
       root.addEventListener("click", (event) => {
+        if (event.target.closest("[data-tag-add]")) {
+          if (addBtn?.disabled) return;
+          commitEntry();
+          return;
+        }
         const suggest = event.target.closest("[data-tag-suggest]");
         if (suggest) {
           const name = suggest.getAttribute("data-tag-suggest") || "";
@@ -593,6 +607,7 @@
           syncSuggestions();
         }
       });
+      syncAdd();
       syncSuggestions();
     }
     variants.querySelectorAll("[data-tag-input]").forEach(initTagInput);
@@ -707,6 +722,7 @@
       sizes: sizesSection,
       colors: colorsSection,
       flavors: flavorsSection,
+      volume: volumeSection,
       weights: weightSection,
       cans: cansSection,
     })[optionName];
@@ -714,6 +730,7 @@
       sizes: "sizes",
       colors: "colors",
       flavors: "flavors",
+      volume: "volume",
       weights: "weight",
       cans: "cans",
     })[optionName];
@@ -733,11 +750,6 @@
       if (first) first.focus();
     };
     const revealPickedSection = (optionName) => {
-      if (optionName === "volume") {
-        volumeSection?.scrollIntoView({ behavior: "smooth", block: "center" });
-        volumeInput?.focus();
-        return;
-      }
       const tagField = optionName === "colors" ? "color" : optionName === "flavors" ? "flavor" : "";
       if (tagField) {
         const section = variantSectionsFor(optionName);

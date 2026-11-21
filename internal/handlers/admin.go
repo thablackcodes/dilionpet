@@ -753,13 +753,31 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			weights = append(weights, services.ProductWeightInput{Kg: kg, Label: label, Price: price})
 		}
 	}
-	volumeML := 0
+	var volumes []models.ProductVolume
 	if opts.Volume {
-		value, err := strconv.Atoi(strings.TrimSpace(r.FormValue("volume_ml")))
-		if err != nil || value <= 0 || value > 1000000 {
-			return services.ProductInput{}, "volume must be a whole number between 1 and 1,000,000 ml"
+		mls, prices, stocks := r.Form["volume_ml"], r.Form["volume_price"], r.Form["volume_quantity"]
+		for i, raw := range mls {
+			if i >= len(prices) || i >= len(stocks) {
+				return services.ProductInput{}, "each bottle size needs a price and stock"
+			}
+			raw = strings.TrimSpace(raw)
+			if raw == "" && strings.TrimSpace(prices[i]) == "" && strings.TrimSpace(stocks[i]) == "" {
+				continue
+			}
+			ml, err := strconv.Atoi(raw)
+			if err != nil || ml <= 0 || ml > 1000000 {
+				return services.ProductInput{}, "each volume must be a whole number between 1 and 1,000,000 ml"
+			}
+			price, err := strconv.ParseFloat(prices[i], 64)
+			if err != nil {
+				return services.ProductInput{}, "each bottle size needs a valid price"
+			}
+			stock, err := strconv.Atoi(stocks[i])
+			if err != nil {
+				return services.ProductInput{}, "each bottle size needs whole-number stock"
+			}
+			volumes = append(volumes, models.ProductVolume{ML: ml, Price: price, Quantity: stock})
 		}
-		volumeML = value
 	}
 	var flavors []string
 	if opts.Flavors {
@@ -851,10 +869,19 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			}
 			qtyValue += float64(size.Quantity)
 		}
+	} else if len(volumes) > 0 {
+		price = volumes[0].Price
+		qtyValue = 0
+		for _, vol := range volumes {
+			if vol.Price < price {
+				price = vol.Price
+			}
+			qtyValue += float64(vol.Quantity)
+		}
 	} else if priceErr != nil {
 		return services.ProductInput{}, "price must be a number"
 	}
-	if len(sizes) == 0 && qtyErr != nil {
+	if len(sizes) == 0 && len(volumes) == 0 && qtyErr != nil {
 		return services.ProductInput{}, "quantity must be a number"
 	}
 	qty := 0
@@ -880,7 +907,8 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		Colors:        colors,
 		ExtraChoices:  extraChoices,
 		CategoryGroup: groupID,
-		VolumeML:      volumeML,
+		Volumes:       volumes,
+		VolumeML:      0,
 		Price:         price,
 		Quantity:      qty,
 		WeightStockKg: weightStockKg,
@@ -962,6 +990,7 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Flavors:       in.Flavors,
 		Colors:        in.Colors,
 		ExtraChoices:  in.ExtraChoices,
+		Volumes:       in.Volumes,
 		VolumeML:      in.VolumeML,
 		Price:         in.Price,
 		Quantity:      in.Quantity,

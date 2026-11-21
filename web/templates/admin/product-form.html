@@ -87,22 +87,15 @@
     <section class="admin-form-section" data-pricing-section>
       <h2>Price &amp; stock</h2>
       <div class="admin-grid-2" data-base-fields{{if and $.CatOptions.RequiresSizes .Sizes}} hidden{{end}}>
-        <label data-unit-price-field{{if or .Weights .Sizes}} hidden{{end}}>
+        <label data-unit-price-field{{if or .Weights .Sizes .Volumes}} hidden{{end}}>
           <span data-price-label>Price (₦)</span>
-          <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input{{if or .Weights .Sizes}} disabled{{end}}>
-          <small class="muted admin-upload-hint" data-price-hint{{if or .Weights .Sizes}} hidden{{end}}>Price for one unit.</small>
+          <input name="price" type="number" min="0" step="1" required value="{{printf "%.0f" .Price}}" data-price-input{{if or .Weights .Sizes .Volumes}} disabled{{end}}>
+          <small class="muted admin-upload-hint" data-price-hint{{if or .Weights .Sizes .Volumes}} hidden{{end}}>Price for one unit.</small>
         </label>
-        <label data-stock-field{{if .Sizes}} hidden{{end}}>
+        <label data-stock-field{{if or .Sizes .Volumes}} hidden{{end}}>
           <span data-quantity-label>Quantity in stock</span>
-          <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if .Sizes}} disabled{{end}}>
-          <small class="muted admin-upload-hint" data-stock-hint{{if .Sizes}} hidden{{end}}>How many units you have.</small>
-        </label>
-      </div>
-      <div data-volume-section{{if not $.CatOptions.Volume}} hidden{{end}}>
-        <label>
-          Volume (ml)
-          <input name="volume_ml" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 250" value="{{if .VolumeML}}{{.VolumeML}}{{end}}" data-volume-input{{if $.CatOptions.Volume}} required{{end}}>
-          <small class="muted">Shown on the shop card and product page.</small>
+          <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if or .Sizes .Volumes}} disabled{{end}}>
+          <small class="muted admin-upload-hint" data-stock-hint{{if or .Sizes .Volumes}} hidden{{end}}>How many units you have.</small>
         </label>
       </div>
     </section>
@@ -175,9 +168,26 @@
         <p class="admin-variant-empty" data-variant-empty="cans">No can packs — the single-can price is used.</p>
       </fieldset>
 
+      <fieldset class="admin-variant-card" data-variant-section="volume"{{if not $.CatOptions.Volume}} hidden{{end}}>
+        <legend>Bottle sizes</legend>
+        <p class="muted admin-upload-hint">Add every bottle you sell, e.g. 10 ml and 20 ml. Each size has its own price and stock.</p>
+        <div class="admin-variant-rows" data-variant-rows="volume">
+          {{range .Volumes}}
+          <div class="admin-variant-row admin-size-row">
+            <label>Volume (ml)<input name="volume_ml" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="10" value="{{.ML}}" required></label>
+            <label>Price (₦)<input name="volume_price" type="number" min="0" max="99999999" step="1" value="{{printf "%.0f" .Price}}" required></label>
+            <label>Stock<input name="volume_quantity" type="number" min="0" max="1000000" step="1" value="{{.Quantity}}" required></label>
+            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove volume">×</button>
+          </div>
+          {{end}}
+        </div>
+        <button type="button" class="admin-variant-add" data-variant-add="volume">+ Add volume</button>
+        <p class="admin-variant-empty" data-variant-empty="volume">Add at least one bottle size, e.g. 10 ml.</p>
+      </fieldset>
+
       <fieldset class="admin-variant-card" data-variant-section="flavors"{{if not $.CatOptions.Flavors}} hidden{{end}}>
         <legend>Flavours</legend>
-        <p class="muted admin-upload-hint">Tap a flavour, or type several separated by commas.</p>
+        <p class="muted admin-upload-hint">Add as many as you sell. Tap a suggestion, or type several separated by commas.</p>
         <div class="admin-tag-input" data-tag-input="flavor" data-tag-max="20">
           <div class="admin-tag-suggestions" data-tag-suggestions>
             <button type="button" data-tag-suggest="Chicken">Chicken</button>
@@ -195,7 +205,10 @@
             <span class="admin-tag-chip">{{.}}<input type="hidden" name="flavor" value="{{.}}"><button type="button" data-tag-remove aria-label="Remove {{.}}">×</button></span>
             {{end}}
           </div>
-          <input type="text" data-tag-entry placeholder="Type or paste flavours">
+          <div class="admin-extra-add">
+            <input type="text" data-tag-entry placeholder="Type or paste flavours, e.g. Chicken, Beef">
+            <button type="button" class="admin-variant-add" data-tag-add disabled>+ Add</button>
+          </div>
         </div>
         <p class="admin-variant-empty" data-variant-empty="flavors">No flavours yet.</p>
       </fieldset>
@@ -219,7 +232,7 @@
 
       <fieldset class="admin-variant-card" data-variant-section="colors"{{if not $.CatOptions.Colors}} hidden{{end}}>
         <legend>Colours</legend>
-        <p class="muted admin-upload-hint">Tap a colour, paste a list, or type one that is not in the list.</p>
+        <p class="muted admin-upload-hint">Add as many as you sell. Tap a colour, paste a list, or type several separated by commas.</p>
         <div class="admin-tag-input" data-tag-input="color" data-tag-max="20">
           <div class="admin-tag-suggestions" data-tag-suggestions>
             <button type="button" data-tag-suggest="Black">Black</button>
@@ -245,7 +258,10 @@
             <span class="admin-tag-chip">{{.}}<input type="hidden" name="color" value="{{.}}"><button type="button" data-tag-remove aria-label="Remove {{.}}">×</button></span>
             {{end}}
           </div>
-          <input type="text" data-tag-entry placeholder="Type or paste colours">
+          <div class="admin-extra-add">
+            <input type="text" data-tag-entry placeholder="Type or paste colours, e.g. Red, Blue">
+            <button type="button" class="admin-variant-add" data-tag-add disabled>+ Add</button>
+          </div>
         </div>
         <p class="admin-variant-empty" data-variant-empty="colors">No colours yet.</p>
       </fieldset>
@@ -259,7 +275,10 @@
             <span class="admin-tag-chip">{{.}}<input type="hidden" name="extra_value:{{$extra}}" value="{{.}}"><button type="button" data-tag-remove aria-label="Remove {{.}}">×</button></span>
             {{end}}
           </div>
-          <input type="text" data-tag-entry placeholder="Type {{$extra}} choices">
+          <div class="admin-extra-add">
+            <input type="text" data-tag-entry placeholder="Type {{$extra}} choices, e.g. Cotton, Nylon">
+            <button type="button" class="admin-variant-add" data-tag-add disabled>+ Add</button>
+          </div>
         </div>
       </fieldset>
       {{end}}
@@ -269,9 +288,20 @@
           <p class="muted admin-upload-hint">Type the choices customers can pick, separated by commas.</p>
           <div class="admin-tag-input" data-tag-input="" data-tag-max="20">
             <div class="admin-tag-chips" data-tag-chips></div>
-            <input type="text" data-tag-entry placeholder="Type choices">
+            <div class="admin-extra-add">
+              <input type="text" data-tag-entry placeholder="Type choices">
+              <button type="button" class="admin-variant-add" data-tag-add disabled>+ Add</button>
+            </div>
           </div>
         </fieldset>
+      </template>
+      <template data-variant-template="volume">
+        <div class="admin-variant-row admin-size-row">
+          <label>Volume (ml)<input name="volume_ml" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="10" required></label>
+          <label>Price (₦)<input name="volume_price" type="number" min="0" max="99999999" step="1" required></label>
+          <label>Stock<input name="volume_quantity" type="number" min="0" max="1000000" step="1" required></label>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove volume">×</button>
+        </div>
       </template>
       <template data-variant-template="sizes">
         <div class="admin-variant-row admin-size-row">

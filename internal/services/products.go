@@ -33,7 +33,7 @@ END`
 const productSelect = `
 	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
 	       p.weight_stock_kg,
-	       p.category, COALESCE(p.size,''), p.sizes, p.volume_ml, p.per_kg, ` + publicImageSQL + `,
+	       p.category, COALESCE(p.size,''), p.sizes, p.volume_ml, COALESCE(p.volumes, '[]'::jsonb), p.per_kg, ` + publicImageSQL + `,
 	       EXISTS (SELECT 1 FROM product_packs pp WHERE pp.product_id = p.id),
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
 	       COALESCE((SELECT MIN(pw2.kg) FROM product_weights pw2 WHERE pw2.product_id = p.id), 0),
@@ -210,10 +210,10 @@ type scannable interface {
 func scanProduct(row scannable) (*models.Product, error) {
 	var p models.Product
 	var status, category string
-	var sizes, flavors, colors, extras []byte
+	var sizes, volumes, flavors, colors, extras []byte
 	err := row.Scan(
 		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
-		&category, &p.Size, &sizes, &p.VolumeML, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
+		&category, &p.Size, &sizes, &p.VolumeML, &volumes, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
 		&p.MinWeightKg, &p.MinPackPerCan, &flavors, &colors, &extras,
 		&p.Featured, &p.CreatedAt,
 		&p.RatingAvg, &p.RatingCount,
@@ -223,6 +223,14 @@ func scanProduct(row scannable) (*models.Product, error) {
 	}
 	if err := json.Unmarshal(sizes, &p.Sizes); err != nil {
 		return nil, err
+	}
+	if len(volumes) > 0 {
+		if err := json.Unmarshal(volumes, &p.Volumes); err != nil {
+			return nil, err
+		}
+	}
+	if len(p.Volumes) == 0 && p.VolumeML > 0 {
+		p.Volumes = []models.ProductVolume{{ML: p.VolumeML, Price: p.Price, Quantity: p.Quantity}}
 	}
 	if len(flavors) > 0 {
 		if err := json.Unmarshal(flavors, &p.Flavors); err != nil {
@@ -244,6 +252,12 @@ func scanProduct(row scannable) (*models.Product, error) {
 	p.InStock = p.ProductStatus == models.StatusAvailable && p.Quantity > 0
 	if p.HasWeights {
 		p.InStock = p.ProductStatus == models.StatusAvailable && p.WeightStockKg >= p.MinWeightKg
+	} else if len(p.Volumes) > 0 {
+		stock := 0
+		for _, vol := range p.Volumes {
+			stock += vol.Quantity
+		}
+		p.InStock = p.ProductStatus == models.StatusAvailable && stock > 0
 	}
 	return &p, nil
 }
@@ -291,6 +305,7 @@ type ProductInput struct {
 	Description   string
 	Size          string
 	VolumeML      int
+	Volumes       []models.ProductVolume
 	Sizes         []models.ProductSize
 	Flavors       []string
 	Colors        []string
@@ -476,6 +491,9 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 	if in.Sizes == nil {
 		in.Sizes = []models.ProductSize{}
 	}
+	if in.Volumes == nil {
+		in.Volumes = []models.ProductVolume{}
+	}
 	if in.Flavors == nil {
 		in.Flavors = []string{}
 	}
@@ -486,6 +504,10 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 		in.ExtraChoices = []models.ExtraChoice{}
 	}
 	sizes, err := json.Marshal(in.Sizes)
+	if err != nil {
+		return err
+	}
+	volumes, err := json.Marshal(in.Volumes)
 	if err != nil {
 		return err
 	}
@@ -501,7 +523,7 @@ func (s *ProductService) saveVariants(ctx context.Context, tx pgx.Tx, id string,
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, flavors = $4, colors = $5, extra_choices = $6 WHERE id = $1`, id, sizes, in.VolumeML, flavors, colors, extraChoices); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE products SET sizes = $2, volume_ml = $3, volumes = $4, flavors = $5, colors = $6, extra_choices = $7 WHERE id = $1`, id, sizes, in.VolumeML, volumes, flavors, colors, extraChoices); err != nil {
 		return err
 	}
 	if err := s.replacePacks(ctx, tx, id, in.Packs); err != nil {
@@ -930,6 +952,7 @@ func (s *ProductService) CountLowStock(ctx context.Context, threshold int) (int,
 func normalizeProductInput(in *ProductInput, opts models.CategoryOptions) {
 	if !opts.Volume {
 		in.VolumeML = 0
+		in.Volumes = nil
 	}
 	in.Size = strings.TrimSpace(in.Size)
 	if !opts.Sizes {
@@ -1019,6 +1042,24 @@ func normalizeProductInput(in *ProductInput, opts models.CategoryOptions) {
 			}
 		}
 	}
+	if len(in.Volumes) > 0 {
+		in.VolumeML = in.Volumes[0].ML
+		if len(in.Sizes) == 0 {
+			in.Quantity = 0
+			in.Price = in.Volumes[0].Price
+		}
+		for _, vol := range in.Volumes {
+			if vol.ML < in.VolumeML {
+				in.VolumeML = vol.ML
+			}
+			if len(in.Sizes) == 0 {
+				in.Quantity += vol.Quantity
+				if vol.Price < in.Price {
+					in.Price = vol.Price
+				}
+			}
+		}
+	}
 	if len(in.Weights) == 0 {
 		in.WeightStockKg = 0
 		return
@@ -1067,8 +1108,27 @@ func validateProductInput(in *ProductInput, opts models.CategoryOptions) error {
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
 	}
-	if opts.Volume && (in.VolumeML <= 0 || in.VolumeML > 1000000) {
-		return fmt.Errorf("product volume must be between 1 and 1,000,000 ml")
+	if opts.Volume && len(in.Volumes) == 0 {
+		return fmt.Errorf("add at least one bottle size, e.g. 10 ml")
+	}
+	if len(in.Volumes) > 20 {
+		return fmt.Errorf("you can add up to 20 bottle sizes")
+	}
+	seenML := map[int]bool{}
+	for _, vol := range in.Volumes {
+		if vol.ML <= 0 || vol.ML > 1000000 {
+			return fmt.Errorf("each volume must be between 1 and 1,000,000 ml")
+		}
+		if seenML[vol.ML] {
+			return fmt.Errorf("duplicate volume")
+		}
+		seenML[vol.ML] = true
+		if vol.Quantity < 0 || vol.Quantity > 1000000 {
+			return fmt.Errorf("volume stock must be between 0 and 1,000,000")
+		}
+		if math.IsNaN(vol.Price) || math.IsInf(vol.Price, 0) || vol.Price < 0 || vol.Price > 99999999.99 {
+			return fmt.Errorf("volume price must be between 0 and 99,999,999.99")
+		}
 	}
 	if opts.RequiresSizes && in.Size == "" && len(in.Sizes) == 0 {
 		return fmt.Errorf("add at least one size")

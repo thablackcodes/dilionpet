@@ -119,6 +119,12 @@ func TestBagStockUnits(t *testing.T) {
 	}
 }
 
+func TestProductVolumeDisplayLabel(t *testing.T) {
+	if (ProductVolume{ML: 10}).DisplayLabel() != "10 ml" {
+		t.Fatal("expected 10 ml")
+	}
+}
+
 func TestOrderItemDisplayWeight(t *testing.T) {
 	if (OrderItem{WeightKg: 15}).DisplayWeight() != "15 kg" {
 		t.Fatal("kg fallback")

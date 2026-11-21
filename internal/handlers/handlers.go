@@ -483,6 +483,11 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 		p.Sizes[i].Selected = !selectedSize && p.Sizes[i].Quantity > 0
 		selectedSize = selectedSize || p.Sizes[i].Selected
 	}
+	selectedVolume := false
+	for i := range p.Volumes {
+		p.Volumes[i].Selected = !selectedVolume && p.Volumes[i].Quantity > 0
+		selectedVolume = selectedVolume || p.Volumes[i].Selected
+	}
 	my, err := h.Products.GetMyRating(r.Context(), id, middleware.GuestID(r))
 	if err != nil {
 		h.Logger.Error("my rating", "err", err)

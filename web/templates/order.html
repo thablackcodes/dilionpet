@@ -25,7 +25,7 @@
       <ul class="order-items">
         {{range .Items}}
         <li>
-          <span>{{if .CageSize}}{{.Quantity}} × {{.Product.Name}} ({{.CageSize}}){{else if .WeightKg}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.DisplayWeight}})</span>{{else if .PackCans}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.PackCans}}-can pack{{if .Flavor}} · {{.Flavor}}{{end}})</span>{{else}}{{.Quantity}}{{if .Product.PerKg}} kg{{else}}×{{end}} {{.Product.Name}}{{if .Flavor}} <span class="order-pack">({{.Flavor}})</span>{{end}}{{end}}{{if .Color}} <span class="order-pack">({{.Color}})</span>{{end}}{{if .ExtraSummary}} <span class="order-pack">({{.ExtraSummary}})</span>{{end}}</span>
+          <span>{{if .CageSize}}{{.Quantity}} × {{.Product.Name}} ({{.CageSize}}){{else if .VolumeML}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.DisplayVolume}})</span>{{else if .WeightKg}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.DisplayWeight}})</span>{{else if .PackCans}}{{.Quantity}} × {{.Product.Name}} <span class="order-pack">({{.PackCans}}-can pack{{if .Flavor}} · {{.Flavor}}{{end}})</span>{{else}}{{.Quantity}}{{if .Product.PerKg}} kg{{else}}×{{end}} {{.Product.Name}}{{if .Flavor}} <span class="order-pack">({{.Flavor}})</span>{{end}}{{end}}{{if .Color}} <span class="order-pack">({{.Color}})</span>{{end}}{{if .ExtraSummary}} <span class="order-pack">({{.ExtraSummary}})</span>{{end}}</span>
           <span>{{money .TotalPrice}}</span>
         </li>
         {{end}}

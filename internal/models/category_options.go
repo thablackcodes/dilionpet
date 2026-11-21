@@ -15,7 +15,7 @@ type CategoryOptions struct {
 	Weights bool // bag / weight options priced per kg (1 kg, 7.5 kg, 15 kg)
 	Cans    bool // multi-can packs with their own price (6-can pack)
 	Flavors bool // flavour choices such as Chicken, Beef, Tuna
-	Volume  bool // a single bottle/spray volume in ml
+	Volume  bool // bottle sizes in ml, each with its own price and stock
 	// Extras are named choice lists the admin added (Material, Scent).
 	Extras []string
 

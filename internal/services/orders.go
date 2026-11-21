@@ -51,14 +51,15 @@ type CheckoutInput struct {
 }
 
 type CheckoutItem struct {
-	ProductID string  `json:"id"`
-	Size      string  `json:"size"`
-	Flavor    string  `json:"flavor"`
-	Color     string  `json:"color"`
-	Quantity  int     `json:"qty"`
-	Cans        int     `json:"cans"`        // 0 = single unit; >0 = cans per pack
+	ProductID   string             `json:"id"`
+	Size        string             `json:"size"`
+	Flavor      string             `json:"flavor"`
+	Color       string             `json:"color"`
+	Quantity    int                `json:"qty"`
+	Cans        int                `json:"cans"`        // 0 = single unit; >0 = cans per pack
 	Weight      float64            `json:"weight"`      // 0 = single unit; >0 = kg per option
 	WeightLabel string             `json:"weightLabel"` // bag name when the customer picked a bag pack
+	VolumeML    int                `json:"volumeML"`
 	Extras      []models.ExtraPick `json:"extras"`
 }
 
@@ -74,18 +75,19 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 	}
 
 	type line struct {
-		product    models.Product
-		qty        int
-		stockUnits float64 // stock consumed per ordered unit (1, pack size or kg)
-		packCans   int     // 0 for a single unit, N for an N-can pack
-		cageSize   string
-		flavor     string
-		color      string
-		weightKg   float64 // 0 for a single unit, N for an N-kg option
-		weightLabel string // pack name shown at checkout ("1 bag"), may be empty
-		extras     []models.ExtraPick
-		unitPrice  float64
-		total      float64
+		product     models.Product
+		qty         int
+		stockUnits  float64 // stock consumed per ordered unit (1, pack size or kg)
+		packCans    int     // 0 for a single unit, N for an N-can pack
+		cageSize    string
+		volumeML    int
+		flavor      string
+		color       string
+		weightKg    float64 // 0 for a single unit, N for an N-kg option
+		weightLabel string  // pack name shown at checkout ("1 bag"), may be empty
+		extras      []models.ExtraPick
+		unitPrice   float64
+		total       float64
 	}
 	lines := make([]line, 0, len(in.Items))
 	var serverTotal float64
@@ -111,6 +113,9 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		}
 
 		if (item.Size != "" && (item.Cans > 0 || item.Weight > 0)) || (len(p.Sizes) > 0 && item.Size == "") {
+			return nil, ErrInvalidVariant
+		}
+		if (item.VolumeML != 0 && (item.Cans > 0 || item.Weight > 0)) || (len(p.Volumes) > 0 && item.VolumeML <= 0) {
 			return nil, ErrInvalidVariant
 		}
 		flavor := strings.TrimSpace(item.Flavor)
@@ -191,6 +196,22 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 				return nil, ErrInvalidVariant
 			}
 		}
+		if item.VolumeML > 0 {
+			found := false
+			for _, vol := range p.Volumes {
+				if vol.ML == item.VolumeML {
+					found = true
+					unitPrice = vol.Price
+					if vol.Quantity < item.Quantity {
+						return nil, ErrOutOfStock
+					}
+					break
+				}
+			}
+			if !found {
+				return nil, ErrInvalidVariant
+			}
+		}
 		stockUnits := 1.0
 		if item.Cans > 0 {
 			err := s.pool.QueryRow(ctx,
@@ -244,7 +265,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		}
 		lineTotal := float64(item.Quantity) * unitPrice
 		serverTotal += lineTotal
-		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: weightKg, weightLabel: weightLabel, extras: extras, cageSize: item.Size, flavor: flavor, color: color, unitPrice: unitPrice, total: lineTotal})
+		lines = append(lines, line{product: *p, qty: item.Quantity, stockUnits: stockUnits, packCans: item.Cans, weightKg: weightKg, weightLabel: weightLabel, extras: extras, cageSize: item.Size, volumeML: item.VolumeML, flavor: flavor, color: color, unitPrice: unitPrice, total: lineTotal})
 	}
 
 	if math.Abs(serverTotal-in.ClientTotal) > 1 {
@@ -279,9 +300,9 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			return nil, marshalErr
 		}
 		_, err = tx.Exec(ctx, `
-			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, weight_label, price_per_item, total_price, cage_size, flavor, color, extras)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.weightLabel, ln.unitPrice, ln.total, ln.cageSize, ln.flavor, ln.color, extrasJSON)
+			INSERT INTO order_items (order_id, product_id, quantity, pack_cans, weight_kg, weight_label, price_per_item, total_price, cage_size, volume_ml, flavor, color, extras)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		`, orderID, ln.product.ID, ln.qty, ln.packCans, ln.weightKg, ln.weightLabel, ln.unitPrice, ln.total, ln.cageSize, ln.volumeML, ln.flavor, ln.color, extrasJSON)
 		if err != nil {
 			return nil, err
 		}
@@ -300,6 +321,22 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 				  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.sizes) AS entry(value)
 				              WHERE value->>'label' = $3 AND (value->>'quantity')::int >= $2)
 			 `, ln.product.ID, ln.qty, ln.cageSize)
+			err = updateErr
+			affected = tag.RowsAffected()
+		} else if ln.volumeML > 0 {
+			tag, updateErr := tx.Exec(ctx, `
+				UPDATE products p SET quantity = quantity - $2,
+				    volumes = jsonb_set(p.volumes,
+				        ARRAY[(SELECT (ordinality - 1)::text
+				               FROM jsonb_array_elements(p.volumes) WITH ORDINALITY AS entry(value, ordinality)
+				               WHERE (value->>'ml')::int = $3), 'quantity'],
+				        to_jsonb((SELECT (value->>'quantity')::int - $2
+				                  FROM jsonb_array_elements(p.volumes) AS entry(value)
+				                  WHERE (value->>'ml')::int = $3)))
+				WHERE p.id = $1 AND p.product_status = 'AVAILABLE'
+				  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.volumes) AS entry(value)
+				              WHERE (value->>'ml')::int = $3 AND (value->>'quantity')::int >= $2)
+			`, ln.product.ID, ln.qty, ln.volumeML)
 			err = updateErr
 			affected = tag.RowsAffected()
 		} else if ln.weightKg > 0 {
@@ -333,6 +370,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			Quantity:     ln.qty,
 			PackCans:     ln.packCans,
 			CageSize:     ln.cageSize,
+			VolumeML:     ln.volumeML,
 			Flavor:       ln.flavor,
 			Color:        ln.color,
 			WeightKg:     ln.weightKg,
@@ -499,7 +537,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.weight_label, oi.price_per_item, oi.total_price, oi.cage_size, oi.flavor, oi.color, COALESCE(oi.extras, '[]'::jsonb),
+		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.weight_label, oi.price_per_item, oi.total_price, oi.cage_size, oi.volume_ml, oi.flavor, oi.color, COALESCE(oi.extras, '[]'::jsonb),
 		       p.name, p.per_kg, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
@@ -515,7 +553,7 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var name, img string
 		var perKg bool
 		var extras []byte
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.WeightLabel, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.Flavor, &item.Color, &extras, &name, &perKg, &img); err != nil {
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.WeightLabel, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.VolumeML, &item.Flavor, &item.Color, &extras, &name, &perKg, &img); err != nil {
 			return nil, err
 		}
 		if len(extras) > 0 {
