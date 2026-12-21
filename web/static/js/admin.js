@@ -451,6 +451,12 @@
           ? "No can packs — the single-can price is used."
           : "No packs — the single-piece price is used.";
       }
+      const packSizeField = document.querySelector("[data-pack-size-field]");
+      if (packSizeField) {
+        packSizeField.hidden = !canned;
+        const input = packSizeField.querySelector("input");
+        if (input) input.disabled = !canned;
+      }
     }
 
     function syncFields() {
@@ -460,6 +466,9 @@
       const hasSizeRows = supportsSizes() && sizesSection.querySelectorAll(".admin-variant-row").length > 0;
       const hasVolumeRows = supportsVolume() && volumeSection?.querySelectorAll(".admin-variant-row").length > 0;
       const hasWeights = supportsWeights() && weightSection.querySelectorAll(".admin-variant-row").length > 0;
+      const piecesPerPack = parseInt(document.querySelector('[name="pieces_per_pack"]')?.value, 10) || 0;
+      const bagSize = parseFloat(document.querySelector('[name="bag_size_kg"]')?.value) || 0;
+      const bagStock = hasWeights && bagSize > 0;
       const derivedPrice = hasWeights || hasSizeRows || hasVolumeRows;
       if (baseFields) baseFields.hidden = hasSizeRows || hasVolumeRows;
       showSection(unitPriceField, !derivedPrice);
@@ -473,22 +482,24 @@
             ? "The price of one piece. Add optional packs below."
             : "The price customers pay for one unit.";
       }
-      const bagStock = hasWeights && [...(weightSection?.querySelectorAll("[data-weight-kind]") || [])].some((el) => el.value === "bag");
-      if (quantityLabel) quantityLabel.textContent = cannedUnit ? "Total stock (cans)" : hasPacks ? "Total stock (pieces)" : bagStock ? "Total stock (bags)" : hasWeights ? "Total stock (kg)" : "Quantity in stock";
+      if (quantityLabel) quantityLabel.textContent = hasWeights ? (bagStock ? "Bags in stock" : "Stock (kg)") : cannedUnit ? (piecesPerPack > 0 ? "Packs in stock" : "Pieces in stock") : hasPacks ? "Pieces in stock" : "Quantity in stock";
       if (stockInput) {
-        stockInput.step = hasWeights ? "0.001" : "1";
-        stockInput.inputMode = hasWeights ? "decimal" : "numeric";
+        const fractional = hasWeights || (cannedUnit && piecesPerPack > 0);
+        stockInput.step = fractional ? "0.001" : "1";
+        stockInput.inputMode = fractional ? "decimal" : "numeric";
       }
       if (stockHint) {
         stockHint.hidden = hasSizeRows || hasVolumeRows;
-        stockHint.textContent = cannedUnit
-          ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
-          : hasPacks
-            ? "Enter the total number of pieces in stock, e.g. 40 for four 10-piece packs."
-            : hasWeights
-              ? bagStock
-                ? "Enter how many 1-bag units you have, e.g. 30. A half bag uses 0.5 of this stock."
-                : "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
+        stockHint.textContent = hasWeights
+          ? bagStock
+            ? "Enter how many bags you have, e.g. 30. A 3 kg portion uses 3 ÷ bag size."
+            : "Enter the total kg in stock, or set a bag size above to count bags."
+          : cannedUnit
+            ? piecesPerPack > 0
+              ? "Enter how many packs (cartons) you have, e.g. 4. Single tins and bundles are deducted as pieces."
+              : "Enter how many pieces (tins) you have, or set pieces per pack to count packs."
+            : hasPacks
+              ? "Enter the total number of pieces in stock, e.g. 40 for four 10-piece packs."
               : "Enter how many units you have in stock.";
       }
       syncPerCan();
@@ -889,6 +900,28 @@
         addNamedExtra();
       }
     });
+    // When a bag or pack size is set for the first time, the stock field
+    // switches from kg/pieces to bags/packs. Convert the number already typed
+    // so 30 kg does not silently become 30 bags.
+    const convertStockOnModeChange = (input, parse, factor) => {
+      if (!input || !stockInput) return;
+      input.dataset.prevValue = String(parse(input.value) || 0);
+      input.addEventListener("change", () => {
+        const cur = parse(input.value) || 0;
+        const prev = parse(input.dataset.prevValue) || 0;
+        const n = parseFloat(stockInput.value) || 0;
+        if (prev <= 0 && cur > 0) {
+          stockInput.value = String(Math.round((n / factor(cur)) * 1000) / 1000);
+        } else if (prev > 0 && cur <= 0) {
+          stockInput.value = String(Math.round(n * factor(prev) * 1000) / 1000);
+        }
+        input.dataset.prevValue = String(cur);
+        syncFields();
+      });
+    };
+    convertStockOnModeChange(document.querySelector('[name="bag_size_kg"]'), parseFloat, (v) => v);
+    convertStockOnModeChange(document.querySelector('[name="pieces_per_pack"]'), (v) => parseInt(v, 10) || 0, (v) => v);
+
     if (!hasCustomCategory()) applyOptionBoxes();
     syncCategory();
     updateEmpty();
@@ -1013,4 +1046,17 @@
       "'": "&#39;",
     }[ch]));
   }
+
+  document.querySelectorAll("[data-discount-toggle]").forEach((toggle) => {
+    const field = toggle.closest(".admin-discount-field");
+    const input = field?.querySelector("[data-discount-input]");
+    if (!input) return;
+    const sync = () => { input.disabled = !toggle.checked; };
+    toggle.addEventListener("change", sync);
+    input.addEventListener("input", () => {
+      if (Number(input.value) > 0) toggle.checked = true;
+      sync();
+    });
+    sync();
+  });
 })();
