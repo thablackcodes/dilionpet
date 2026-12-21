@@ -54,6 +54,9 @@ type adminData struct {
 	// CatOptions are the resolved option flags for the selected category.
 	CatOptions    models.CategoryOptions
 	CatOptionsSet bool
+	// Categories page data.
+	CategoryList  []services.CustomCategory
+	CategoryForm  *categoryFormData
 	Statuses      []models.ProductStatus
 	OrderStatuses []models.OrderStatus
 	PayStatuses   []models.PaymentStatus
@@ -71,6 +74,16 @@ type categoryChoice struct {
 	// Group is the shop section stored for a custom category, so the form can
 	// prefill it instead of asking again.
 	Group string
+}
+
+// categoryFormData backs the create/edit form on the admin Categories page.
+type categoryFormData struct {
+	Token   string
+	Name    string
+	Group   string
+	Options models.CategoryOptions
+	Editing bool
+	Error   string
 }
 
 type dayBar struct {
@@ -389,6 +402,7 @@ func (h *Handlers) AdminProductCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	h.saveCategoryGroup(r, in)
 	h.saveCategoryOptions(r, in)
+	h.pingIndexNow(h.SiteURL + "/products/" + p.ID)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Created "+p.Name), http.StatusSeeOther)
 }
 
@@ -468,6 +482,7 @@ func (h *Handlers) AdminProductUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	h.saveCategoryGroup(r, in)
 	h.saveCategoryOptions(r, in)
+	h.pingIndexNow(h.SiteURL + "/products/" + p.ID)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Updated "+p.Name), http.StatusSeeOther)
 }
 
@@ -483,7 +498,175 @@ func (h *Handlers) AdminProductDelete(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Delete failed."), http.StatusSeeOther)
 		return
 	}
+	h.pingIndexNow(h.SiteURL + "/products/" + id)
 	http.Redirect(w, r, "/admin/products?flash="+url.QueryEscape("Product deleted."), http.StatusSeeOther)
+}
+
+func (h *Handlers) AdminCategories(w http.ResponseWriter, r *http.Request) {
+	cats, err := h.Products.CustomCategories(r.Context())
+	if err != nil {
+		h.Logger.Error("admin categories", "err", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	h.adminRender(w, r, "admin-categories.html", adminData{
+		Title:        "Categories — Admin",
+		Active:       "categories",
+		CategoryList: cats,
+		Flash:        r.URL.Query().Get("flash"),
+	})
+}
+
+func (h *Handlers) AdminCategoryNew(w http.ResponseWriter, r *http.Request) {
+	h.adminRender(w, r, "admin-category-form.html", adminData{
+		Title:        "New category — Admin",
+		Active:       "categories",
+		CategoryForm: &categoryFormData{},
+	})
+}
+
+func (h *Handlers) AdminCategoryEdit(w http.ResponseWriter, r *http.Request) {
+	token := models.PetCategory(chi.URLParam(r, "token"))
+	if token == "" || token.IsBuiltin() || !token.Valid() {
+		http.NotFound(w, r)
+		return
+	}
+	rows, err := h.Products.CategoryRows(r.Context())
+	if err != nil {
+		h.Logger.Error("admin category rows", "err", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	group := ""
+	for _, row := range rows {
+		if row.Token == string(token) {
+			group = row.Group
+			break
+		}
+	}
+	if group == "" {
+		http.NotFound(w, r)
+		return
+	}
+	options, err := h.Products.CategoryOptions(r.Context())
+	if err != nil {
+		h.Logger.Error("admin category options", "err", err)
+		options = nil
+	}
+	h.adminRender(w, r, "admin-category-form.html", adminData{
+		Title:  "Edit category — Admin",
+		Active: "categories",
+		CategoryForm: &categoryFormData{
+			Token:   string(token),
+			Name:    token.Label(),
+			Group:   group,
+			Options: models.ResolveCategoryOptions(token, options),
+			Editing: true,
+		},
+	})
+}
+
+func (h *Handlers) AdminCategoryCreate(w http.ResponseWriter, r *http.Request) {
+	token, group, opts, errMsg := parseCategoryForm(r, "")
+	if errMsg != "" {
+		h.adminRender(w, r, "admin-category-form.html", adminData{
+			Title:        "New category — Admin",
+			Active:       "categories",
+			CategoryForm: &categoryFormData{Name: strings.TrimSpace(r.FormValue("name")), Group: group, Options: opts, Error: errMsg},
+		})
+		return
+	}
+	if err := h.Products.CreateCategory(r.Context(), token, group, opts); err != nil {
+		h.adminRender(w, r, "admin-category-form.html", adminData{
+			Title:        "New category — Admin",
+			Active:       "categories",
+			CategoryForm: &categoryFormData{Name: token.Label(), Group: group, Options: opts, Error: err.Error()},
+		})
+		return
+	}
+	http.Redirect(w, r, "/admin/categories?flash="+url.QueryEscape("Created "+token.Label()), http.StatusSeeOther)
+}
+
+func (h *Handlers) AdminCategoryUpdate(w http.ResponseWriter, r *http.Request) {
+	token := models.PetCategory(chi.URLParam(r, "token"))
+	if token == "" || token.IsBuiltin() || !token.Valid() {
+		http.NotFound(w, r)
+		return
+	}
+	parsed, group, opts, errMsg := parseCategoryForm(r, token)
+	if errMsg != "" {
+		h.adminRender(w, r, "admin-category-form.html", adminData{
+			Title:        "Edit category — Admin",
+			Active:       "categories",
+			CategoryForm: &categoryFormData{Token: string(token), Name: token.Label(), Group: group, Options: opts, Editing: true, Error: errMsg},
+		})
+		return
+	}
+	// Keep any custom option names that were added from the product form; the
+	// Categories page only edits the six built-in option sets.
+	if stored, err := h.Products.CategoryOptions(r.Context()); err == nil {
+		opts.Extras = stored[string(parsed)].Extras
+	}
+	if err := h.Products.UpdateCategory(r.Context(), parsed, group, opts); err != nil {
+		h.adminRender(w, r, "admin-category-form.html", adminData{
+			Title:        "Edit category — Admin",
+			Active:       "categories",
+			CategoryForm: &categoryFormData{Token: string(token), Name: token.Label(), Group: group, Options: opts, Editing: true, Error: err.Error()},
+		})
+		return
+	}
+	http.Redirect(w, r, "/admin/categories?flash="+url.QueryEscape("Updated "+token.Label()), http.StatusSeeOther)
+}
+
+func (h *Handlers) AdminCategoryDelete(w http.ResponseWriter, r *http.Request) {
+	token := models.PetCategory(chi.URLParam(r, "token"))
+	if token == "" || token.IsBuiltin() || !token.Valid() {
+		http.NotFound(w, r)
+		return
+	}
+	err := h.Products.DeleteCategory(r.Context(), token)
+	if err == services.ErrCategoryInUse {
+		http.Redirect(w, r, "/admin/categories?flash="+url.QueryEscape("Can’t delete — move or delete the products in this category first."), http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		h.Logger.Error("admin delete category", "err", err)
+		http.Redirect(w, r, "/admin/categories?flash="+url.QueryEscape("Delete failed."), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/categories?flash="+url.QueryEscape("Category deleted."), http.StatusSeeOther)
+}
+
+func parseCategoryForm(r *http.Request, token models.PetCategory) (models.PetCategory, string, models.CategoryOptions, string) {
+	opts := models.CategoryOptions{
+		Sizes:   r.FormValue("opt_sizes") != "",
+		Colors:  r.FormValue("opt_colors") != "",
+		Weights: r.FormValue("opt_weights") != "",
+		Cans:    r.FormValue("opt_cans") != "",
+		Flavors: r.FormValue("opt_flavors") != "",
+		Volume:  r.FormValue("opt_volume") != "",
+	}
+	if token == "" {
+		raw := strings.TrimSpace(r.FormValue("name"))
+		if raw == "" {
+			return "", "", opts, "give the category a name"
+		}
+		if models.ContainsMarkup(raw) {
+			return "", "", opts, "HTML and scripts are not allowed in the category name"
+		}
+		token = models.PetCategory(normalizeCategoryToken(raw))
+	}
+	if !token.Valid() {
+		return "", "", opts, "category names can use letters, numbers, spaces, hyphens and underscores (40 characters max)"
+	}
+	if token.IsBuiltin() {
+		return "", "", opts, "that is a built-in category — edit its options on a product instead"
+	}
+	group := strings.TrimSpace(r.FormValue("category_group"))
+	if models.ShopGroupByID(group).ID == "" {
+		return "", "", opts, "choose a shop section for this category"
+	}
+	return token, group, opts, ""
 }
 
 func (h *Handlers) AdminOrders(w http.ResponseWriter, r *http.Request) {
@@ -677,14 +860,14 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 			}
 			cans, cerr := strconv.Atoi(rawCans)
 			if cerr != nil || cans <= 0 {
-				return services.ProductInput{}, "each can pack needs a whole number of cans (1 or more)"
+				return services.ProductInput{}, "each pack needs a whole number of units (1 or more)"
 			}
 			price, perr := strconv.ParseFloat(rawPrice, 64)
 			if perr != nil {
-				return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be a number", cans)
+				return services.ProductInput{}, fmt.Sprintf("price for the %d-unit pack must be a number", cans)
 			}
 			if price < 0 {
-				return services.ProductInput{}, fmt.Sprintf("price for the %d-can pack must be ≥ 0", cans)
+				return services.ProductInput{}, fmt.Sprintf("price for the %d-unit pack must be ≥ 0", cans)
 			}
 			packs = append(packs, services.ProductPackInput{Cans: cans, Price: price})
 		}
