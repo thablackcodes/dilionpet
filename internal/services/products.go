@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -55,6 +56,84 @@ type ProductService struct {
 
 func NewProductService(pool *pgxpool.Pool) *ProductService {
 	return &ProductService{pool: pool}
+}
+
+// SitemapProduct is the minimal data needed to list a product page in the
+// sitemap.
+type SitemapProduct struct {
+	ID        string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// SitemapProducts returns every product page for sitemap.xml.
+func (s *ProductService) SitemapProducts(ctx context.Context) ([]SitemapProduct, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id, created_at, updated_at FROM products ORDER BY updated_at DESC, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SitemapProduct
+	for rows.Next() {
+		var product SitemapProduct
+		if err := rows.Scan(&product.ID, &product.CreatedAt, &product.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, product)
+	}
+	return out, rows.Err()
+}
+
+// SitemapCategories returns the categories that currently have at least one
+// product, so the sitemap does not advertise empty category pages.
+func (s *ProductService) SitemapCategories(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT category::text FROM products ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var category string
+		if err := rows.Scan(&category); err != nil {
+			return nil, err
+		}
+		out = append(out, category)
+	}
+	return out, rows.Err()
+}
+
+// LatestProductUpdate returns the most recent product edit, used as the
+// lastmod signal for the home and shop pages.
+func (s *ProductService) LatestProductUpdate(ctx context.Context) (time.Time, error) {
+	var updated time.Time
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(MAX(updated_at), NOW()) FROM products`).Scan(&updated)
+	return updated, err
+}
+
+// Related returns the closest products from the same category for the
+// internal "more like this" row on the product page.
+func (s *ProductService) Related(ctx context.Context, id string, category models.PetCategory, limit int) ([]models.Product, error) {
+	if limit <= 0 {
+		limit = 4
+	}
+	rows, err := s.pool.Query(ctx, productSelect+`
+		WHERE p.category = $1 AND p.id <> $2
+		ORDER BY (p.product_status = 'AVAILABLE' AND p.quantity > 0) DESC, p.featured DESC, p.created_at DESC
+		LIMIT $3`, string(category), id, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Product
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *product)
+	}
+	return out, rows.Err()
 }
 
 func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]models.Product, int, error) {
@@ -440,7 +519,8 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	tag, err := tx.Exec(ctx, `
 		UPDATE products
 		SET name = $2, description = $3, price = $4, quantity = $5, weight_stock_kg = $6, category = $7,
-		    size = $8, per_kg = $9, image_url = $10, featured = $11, product_status = $12
+		    size = $8, per_kg = $9, image_url = $10, featured = $11, product_status = $12,
+		    updated_at = NOW()
 		WHERE id = $1
 	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.Size, in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
 	if err != nil {
@@ -758,6 +838,132 @@ func (s *ProductService) Count(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// CustomCategory is a category the admin invented, together with the shop
+// section and option flags it was saved with.
+type CustomCategory struct {
+	Token    string
+	Label    string
+	Group    string
+	Pinned   bool
+	Products int
+	Options  models.CategoryOptions
+}
+
+// ErrCategoryInUse is returned when a category still has products.
+var ErrCategoryInUse = errors.New("category still has products")
+
+// CategoryRows returns every stored custom category and its shop section.
+func (s *ProductService) CategoryRows(ctx context.Context) ([]CustomCategory, error) {
+	rows, err := s.pool.Query(ctx, `SELECT category, group_id, pinned FROM category_groups ORDER BY category`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CustomCategory
+	for rows.Next() {
+		var c CustomCategory
+		if err := rows.Scan(&c.Token, &c.Group, &c.Pinned); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// CustomCategories returns the categories for the admin Categories page,
+// including their option flags and how many products use them.
+func (s *ProductService) CustomCategories(ctx context.Context) ([]CustomCategory, error) {
+	cats, err := s.CategoryRows(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options, err := s.CategoryOptions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := s.categoryProductCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range cats {
+		cats[i].Label = models.PetCategory(cats[i].Token).Label()
+		cats[i].Options = models.ResolveCategoryOptions(models.PetCategory(cats[i].Token), options)
+		cats[i].Products = counts[cats[i].Token]
+	}
+	return cats, nil
+}
+
+func (s *ProductService) categoryProductCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.pool.Query(ctx, `SELECT category::text, COUNT(*) FROM products GROUP BY category`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int)
+	for rows.Next() {
+		var category string
+		var count int
+		if err := rows.Scan(&category, &count); err != nil {
+			return nil, err
+		}
+		out[category] = count
+	}
+	return out, rows.Err()
+}
+
+// CreateCategory stores a category created from the admin Categories page. It
+// is pinned so it survives even before the first product is added.
+func (s *ProductService) CreateCategory(ctx context.Context, category models.PetCategory, groupID string, opts models.CategoryOptions) error {
+	if !category.Valid() || category.IsBuiltin() {
+		return errors.New("category names can use letters, numbers, spaces, hyphens and underscores (40 characters max)")
+	}
+	if models.ShopGroupByID(groupID).ID == "" {
+		return errors.New("choose a shop section for this category")
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO category_groups (category, group_id, pinned)
+		VALUES ($1, $2, TRUE)
+		ON CONFLICT (category) DO UPDATE SET group_id = EXCLUDED.group_id, pinned = TRUE
+	`, string(category), groupID)
+	if err != nil {
+		return err
+	}
+	return s.SetCategoryOptions(ctx, category, opts)
+}
+
+// UpdateCategory changes the shop section and option flags for a stored
+// category. The token itself does not change, so products keep their link.
+func (s *ProductService) UpdateCategory(ctx context.Context, category models.PetCategory, groupID string, opts models.CategoryOptions) error {
+	return s.CreateCategory(ctx, category, groupID, opts)
+}
+
+// DeleteCategory removes a category that has no products. Products are never
+// silently moved or deleted.
+func (s *ProductService) DeleteCategory(ctx context.Context, category models.PetCategory) error {
+	if category == "" || category.IsBuiltin() {
+		return errors.New("built-in categories cannot be deleted")
+	}
+	var count int
+	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM products WHERE category::text = $1`, string(category)).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return ErrCategoryInUse
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM category_groups WHERE category = $1`, string(category)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM category_options WHERE category = $1`, string(category)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // CategoryGroups returns the storefront aisle chosen for each custom category.
 func (s *ProductService) CategoryGroups(ctx context.Context) (map[string]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT category, group_id FROM category_groups`)
@@ -778,30 +984,38 @@ func (s *ProductService) CategoryGroups(ctx context.Context) (map[string]string,
 
 // SetCategoryGroup records (or updates) the shop section a custom category
 // belongs to. Built-in categories use the code-defined shop groups instead.
+// Categories created from the product form are pinned too, so they do not
+// vanish when their last product is removed.
 func (s *ProductService) SetCategoryGroup(ctx context.Context, category, groupID string) error {
 	if category == "" || groupID == "" {
 		return nil
 	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO category_groups (category, group_id)
-		VALUES ($1, $2)
-		ON CONFLICT (category) DO UPDATE SET group_id = EXCLUDED.group_id
+		INSERT INTO category_groups (category, group_id, pinned)
+		VALUES ($1, $2, TRUE)
+		ON CONFLICT (category) DO UPDATE SET group_id = EXCLUDED.group_id, pinned = TRUE
 	`, category, groupID)
 	return err
 }
 
-// cleanupCategoryGroups drops aisle mappings and option flags for custom
-// categories that no longer have products, so their shop chips disappear with
-// the last item instead of linking to an empty page forever.
+// cleanupCategoryGroups drops aisle mappings and option flags for legacy
+// custom categories that no longer have products. Pinned categories are
+// intentionally kept even with zero products, because the admin created them
+// from the Categories page and may add products later.
 func (s *ProductService) cleanupCategoryGroups(ctx context.Context) {
 	// Best effort: a stale chip is harmless compared with failing the save.
 	_, _ = s.pool.Exec(ctx, `
 		DELETE FROM category_groups cg
-		WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.category::text = cg.category)
+		WHERE NOT cg.pinned
+		  AND NOT EXISTS (SELECT 1 FROM products p WHERE p.category::text = cg.category)
 	`)
 	_, _ = s.pool.Exec(ctx, `
 		DELETE FROM category_options co
 		WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.category::text = co.category)
+		  AND NOT EXISTS (
+			SELECT 1 FROM category_groups cg
+			WHERE cg.category = co.category AND cg.pinned
+		  )
 	`)
 }
 
@@ -1208,7 +1422,7 @@ func validateProductInput(in *ProductInput, opts models.CategoryOptions) error {
 	seenCans := make(map[int]bool, len(in.Packs))
 	for _, p := range in.Packs {
 		if p.Cans <= 0 {
-			return fmt.Errorf("pack size must be at least 1 can")
+			return fmt.Errorf("pack size must be at least 1 unit")
 		}
 		if math.IsNaN(p.Price) || math.IsInf(p.Price, 0) || p.Price < 0 {
 			return fmt.Errorf("pack price must be ≥ 0")
