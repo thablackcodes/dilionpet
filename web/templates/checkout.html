@@ -16,6 +16,21 @@
     <div class="banner-err" role="alert">{{.Error}}</div>
     {{end}}
 
+    <ol class="checkout-steps" aria-label="How checkout works">
+      <li class="is-active">
+        <span class="checkout-step-num">1</span>
+        <span><strong>Your details</strong><small>Where it’s going</small></span>
+      </li>
+      <li>
+        <span class="checkout-step-num">2</span>
+        <span><strong>Bank transfer</strong><small>Pay the store</small></span>
+      </li>
+      <li>
+        <span class="checkout-step-num">3</span>
+        <span><strong>We confirm</strong><small>WhatsApp or email</small></span>
+      </li>
+    </ol>
+
     <div class="checkout-layout">
       <form class="checkout-form" id="checkout-form" method="post" action="/checkout">
         <label>
@@ -46,6 +61,15 @@
         <h2>Order summary</h2>
         <p class="muted">Loading…</p>
       </aside>
+    </div>
+
+    <div class="checkout-foot">
+      <ul class="checkout-perks">
+        <li><span aria-hidden="true">🔒</span> Your details are only used for this order.</li>
+        <li><span aria-hidden="true">🏪</span> Pickup available at both stores.</li>
+        <li><span aria-hidden="true">💬</span> We confirm every order on WhatsApp.</li>
+      </ul>
+      <a class="checkout-help" href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I need a hand at checkout."}}" target="_blank" rel="noopener">Need a hand? WhatsApp us →</a>
     </div>
   </div>
 </main>

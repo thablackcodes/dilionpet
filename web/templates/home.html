@@ -3,6 +3,19 @@
 {{template "nav" .}}
 
 <main class="home">
+  <div class="home-ticker" aria-hidden="true">
+    <div class="home-ticker-track">
+      <span>Same-day delivery in Ife</span><span class="ticker-paw">🐾</span>
+      <span>Two stores open</span><span class="ticker-paw">🐾</span>
+      <span>Real humans on WhatsApp</span><span class="ticker-paw">🐾</span>
+      <span>Food, toys, beds &amp; care</span><span class="ticker-paw">🐾</span>
+      <span>Same-day delivery in Ife</span><span class="ticker-paw">🐾</span>
+      <span>Two stores open</span><span class="ticker-paw">🐾</span>
+      <span>Real humans on WhatsApp</span><span class="ticker-paw">🐾</span>
+      <span>Food, toys, beds &amp; care</span><span class="ticker-paw">🐾</span>
+    </div>
+  </div>
+
   <section class="hero">
     <div class="hero-content">
       <p class="shop-kicker">For paws, claws &amp; all</p>
@@ -23,14 +36,48 @@
         fetchpriority="high"
       >
       <span class="home-hero-paw" aria-hidden="true">🐾</span>
+      <span class="hero-badge"><span>Open today</span><strong>2 stores</strong></span>
       <span class="home-hero-spark home-hero-spark-one" aria-hidden="true">✦</span>
       <span class="home-hero-spark home-hero-spark-two" aria-hidden="true">✦</span>
     </div>
   </section>
 
-  {{template "shop-groups" .}}
+  <section class="section home-lanes">
+    <div class="section-head-row">
+      <div>
+        <h2><span class="head-paw" aria-hidden="true"></span> Pick a lane</h2>
+        <p>Start with what your pet needs today.</p>
+      </div>
+      <a class="text-link" href="/shop">Everything in the shop →</a>
+    </div>
+    <div class="lane-grid">
+      {{range shopGroups}}
+      <a class="lane-card lane-{{.ID}}" href="/shop?group={{.ID}}">
+        <span class="lane-icon" aria-hidden="true">{{if eq .ID "food"}}🍖{{else if eq .ID "toys"}}🎾{{else if eq .ID "beds"}}🛏️{{else if eq .ID "accessories"}}🎀{{else if eq .ID "health"}}💊{{else if eq .ID "cats"}}🐱{{else if eq .ID "cages"}}🏠{{else}}🐾{{end}}</span>
+        <span class="lane-copy">
+          <strong>{{.Label}}</strong>
+          <span>{{if eq .ID "food"}}Bags, cans &amp; treats{{else if eq .ID "toys"}}Balls, ropes &amp; puzzles{{else if eq .ID "beds"}}Soft spots to snooze{{else if eq .ID "accessories"}}Leashes, bowls &amp; more{{else if eq .ID "health"}}Care that keeps tails wagging{{else if eq .ID "cats"}}Everything for the cat crew{{else if eq .ID "cages"}}Carriers &amp; comfy homes{{else}}All the good stuff{{end}}</span>
+        </span>
+        <span class="lane-arrow" aria-hidden="true">→</span>
+      </a>
+      {{end}}
+    </div>
+  </section>
 
-  <section class="section picks">
+  <div class="home-word-marquee" aria-hidden="true">
+    <div class="home-word-track">
+      <span class="word-a">Good food</span><span class="word-dot">✦</span>
+      <span class="word-b">Soft beds</span><span class="word-dot">✦</span>
+      <span class="word-c">Loud toys</span><span class="word-dot">✦</span>
+      <span class="word-a">Happy tails</span><span class="word-dot">✦</span>
+      <span class="word-b">Good food</span><span class="word-dot">✦</span>
+      <span class="word-c">Soft beds</span><span class="word-dot">✦</span>
+      <span class="word-a">Loud toys</span><span class="word-dot">✦</span>
+      <span class="word-b">Happy tails</span><span class="word-dot">✦</span>
+    </div>
+  </div>
+
+  <section class="section picks picks-band">
     <div class="section-head-row">
       <div>
         <h2><span class="head-paw" aria-hidden="true"></span> Shelf favourites</h2>
@@ -55,6 +102,13 @@
       <p data-promo-body>Send a quick WhatsApp — breed, size, or a photo — and we’ll suggest what fits.</p>
       <a class="btn btn-promo" href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I'm still picking. Can you help me choose?"}}" target="_blank" rel="noopener">WhatsApp us</a>
     </div>
+  </section>
+
+  <section class="home-stats" aria-label="Why shop with DPK">
+    <div class="home-stat"><strong>2</strong><span>stores in Ile-Ife</span></div>
+    <div class="home-stat"><strong>7</strong><span>days a week</span></div>
+    <div class="home-stat"><strong>Same-day</strong><span>local delivery</span></div>
+    <div class="home-stat"><strong>1</strong><span>WhatsApp away</span></div>
   </section>
 
   <section class="section stories-preview">

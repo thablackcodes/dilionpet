@@ -23,12 +23,14 @@
     <div class="product-detail" data-product
          data-id="{{.ID}}"
          data-name="{{.Name}}"
-         data-price="{{printf "%.0f" .Price}}"
+         data-price="{{printf "%.0f" .SalePrice}}"
          data-image="{{.ImageURL}}">
       <div class="product-detail-media reveal">
+        <span class="product-media-badge{{if not .InStock}} is-oos{{end}}">{{if .InStock}}In stock{{else}}Sold out{{end}}</span>
         {{if gt (len .Images) 1}}
         <div class="product-gallery-stage" data-gallery-stage>
           <img src="{{(index .Images 0).ImageURL}}" alt="{{.Name}}" width="1600" height="1600" fetchpriority="high" decoding="async" data-gallery-main>
+          <span class="product-gallery-count" data-gallery-count>1 / {{len .Images}}</span>
           <button type="button" class="product-gallery-nav is-prev" data-gallery-prev aria-label="Previous photo">‹</button>
           <button type="button" class="product-gallery-nav is-next" data-gallery-next aria-label="Next photo">›</button>
         </div>
@@ -55,12 +57,18 @@
           {{range .Flavors}}<span class="flavor-chip">{{.}}</span>{{end}}
         </p>
         {{end}}
-        <p class="price">{{if or .Sizes .Volumes (and .Weights (gt (len .Weights) 1))}}from {{end}}{{money .Price}}{{if .HasPacks}} <span class="price-unit">/ {{.PackUnit}}</span>{{else if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}</p>
-        {{if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="product-percan">Packs from {{money .MinPackPerCan}} / {{.PackUnit}}</p>{{end}}
+        <p class="price">{{if .HasDiscount}}<s class="price-was">{{money .Price}}</s> {{end}}{{if or .Sizes .Volumes (and .Weights (gt (len .Weights) 1))}}from {{end}}{{money .SalePrice}}{{if .HasPacks}} <span class="price-unit">/ {{.PackUnit}}</span>{{else if and .PerKg (not .Weights)}} <span class="price-unit">per kg</span>{{end}}{{if .HasDiscount}} <span class="sale-pill">−{{.DiscountPercent}}% off</span>{{end}}</p>
+        {{if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="product-percan">Packs from {{money (.Discounted .MinPackPerCan)}} / {{.PackUnit}}</p>{{end}}
         {{template "rating-widget" $}}
-        <p class="lede">{{.Description}}</p>
+        <div class="product-highlights">
+          {{if .HasPacks}}<span class="p-highlight p-highlight-blue">Sold by {{.PackUnit}}</span>{{end}}
+          {{if .Sizes}}<span class="p-highlight p-highlight-mint">{{len .Sizes}} sizes</span>{{end}}
+          {{if .Volumes}}<span class="p-highlight p-highlight-mint">{{len .Volumes}} volumes</span>{{end}}
+          {{if .Flavors}}<span class="p-highlight p-highlight-rose">{{len .Flavors}} flavour{{if gt (len .Flavors) 1}}s{{end}}</span>{{end}}
+          {{if .Colors}}<span class="p-highlight p-highlight-lilac">{{len .Colors}} colour{{if gt (len .Colors) 1}}s{{end}}</span>{{end}}
+        </div>
         {{if .InStock}}
-        <p class="stock">{{if .Weights}}{{printf "%g" .WeightStockKg}} {{if .WeightStockIsBags}}in stock{{else}}kg available{{end}}{{else if .Packs}}{{.Quantity}} {{.PackUnitPlural}} in stock{{else}}{{.Quantity}} in stock{{end}}</p>
+        <p class="stock">In stock</p>
         <div class="add-block" data-pack-picker data-pack-unit="{{.PackUnit}}" data-stock="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}">
           {{if gt (len .Flavors) 1}}
           <fieldset class="pack-picker">
@@ -108,9 +116,9 @@
             <legend>Choose a volume</legend>
             {{range .Volumes}}
             <label class="pack-option {{if not .Quantity}}is-disabled{{end}}">
-              <input type="radio" name="volume-{{$.Product.ID}}" data-product-volume="{{.ML}}" data-size-stock="{{.Quantity}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Quantity}}disabled{{end}}>
+              <input type="radio" name="volume-{{$.Product.ID}}" data-product-volume="{{.ML}}" data-size-stock="{{.Quantity}}" data-pack-price="{{printf "%.0f" ($.Product.Discounted .Price)}}" {{if .Selected}}checked{{end}} {{if not .Quantity}}disabled{{end}}>
               <span class="pack-option-name">{{.DisplayLabel}}</span>
-              <span class="pack-option-price">{{money .Price}}</span>
+              <span class="pack-option-price">{{money ($.Product.Discounted .Price)}}</span>
               <span class="pack-option-stock">{{if .Quantity}}{{.Quantity}} in stock{{else}}Unavailable{{end}}</span>
             </label>
             {{end}}
@@ -121,9 +129,9 @@
             <legend>Choose a size</legend>
             {{range .Sizes}}
             <label class="pack-option {{if not .Quantity}}is-disabled{{end}}">
-              <input type="radio" name="size-{{$.Product.ID}}" data-product-size="{{.Label}}" data-size-stock="{{.Quantity}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Quantity}}disabled{{end}}>
+              <input type="radio" name="size-{{$.Product.ID}}" data-product-size="{{.Label}}" data-size-stock="{{.Quantity}}" data-pack-price="{{printf "%.0f" ($.Product.Discounted .Price)}}" {{if .Selected}}checked{{end}} {{if not .Quantity}}disabled{{end}}>
               <span class="pack-option-name">{{.Label}}</span>
-              <span class="pack-option-price">{{money .Price}}</span>
+              <span class="pack-option-price">{{money ($.Product.Discounted .Price)}}</span>
               <span class="pack-option-stock">{{if .Quantity}}{{.Quantity}} in stock{{else}}Unavailable{{end}}</span>
             </label>
             {{end}}
@@ -133,9 +141,9 @@
             <legend>Choose a size</legend>
             {{range .Weights}}
             <label class="pack-option {{if not .Available}}is-disabled{{end}}">
-              <input type="radio" name="variant-{{$.Product.ID}}" value="{{printf "%g" .Kg}}" data-weight-kg="{{printf "%g" .Kg}}" data-weight-label="{{.DisplayLabel}}" data-pack-price="{{printf "%.0f" .Price}}" {{if .Selected}}checked{{end}} {{if not .Available}}disabled{{end}}>
+              <input type="radio" name="variant-{{$.Product.ID}}" value="{{printf "%g" .Kg}}" data-weight-kg="{{printf "%g" .Kg}}" data-weight-label="{{.DisplayLabel}}" data-stock-units="{{printf "%g" (.StockKg $.Product.BagSizeKg)}}" data-pack-price="{{printf "%.0f" ($.Product.Discounted .Price)}}" {{if .Selected}}checked{{end}} {{if not .Available}}disabled{{end}}>
               <span class="pack-option-name">{{.DisplayLabel}}</span>
-              <span class="pack-option-price">{{money .Price}}</span>
+              <span class="pack-option-price">{{money ($.Product.Discounted .Price)}}</span>
               {{if not .Available}}<span class="pack-option-stock">Unavailable</span>{{end}}
             </label>
             {{end}}
@@ -144,18 +152,18 @@
           <fieldset class="pack-picker">
             <legend>Choose a pack</legend>
             <label class="pack-option">
-              <input type="radio" name="pack-{{.ID}}" value="0" data-pack-cans="0" data-pack-price="{{printf "%.0f" .Price}}" checked>
+              <input type="radio" name="pack-{{.ID}}" value="0" data-pack-cans="0" data-pack-price="{{printf "%.0f" (.Discounted .Price)}}" checked>
               <span class="pack-option-name">Single {{.PackUnit}}</span>
-              <span class="pack-option-price">{{money .Price}}</span>
-              <span class="pack-option-percan">{{money .Price}} / {{.PackUnit}}</span>
+              <span class="pack-option-price">{{money (.Discounted .Price)}}</span>
+              <span class="pack-option-percan">{{money (.Discounted .Price)}} / {{.PackUnit}}</span>
             </label>
             {{range .Packs}}
             {{if le .Cans $.Product.Quantity}}
-            <label class="pack-option">
-              <input type="radio" name="pack-{{$.Product.ID}}" value="{{.Cans}}" data-pack-cans="{{.Cans}}" data-pack-price="{{printf "%.0f" .Price}}">
-              <span class="pack-option-name">{{.Cans}} {{$.Product.PackUnitPlural}}</span>
-              <span class="pack-option-price">{{money .Price}}</span>
-              <span class="pack-option-percan">{{money .PerCan}} / {{$.Product.PackUnit}}</span>
+            <label class="pack-option{{if .BestValue}} is-best{{end}}">
+              <input type="radio" name="pack-{{$.Product.ID}}" value="{{.Cans}}" data-pack-cans="{{.Cans}}" data-pack-price="{{printf "%.0f" ($.Product.Discounted .Price)}}">
+              <span class="pack-option-name">{{.Cans}}-{{$.Product.PackUnit}} pack{{if .BestValue}} <span class="pack-badge">Best value</span>{{end}}{{if .SavePercent}} <span class="pack-badge pack-badge-save">Save {{.SavePercent}}%</span>{{end}}</span>
+              <span class="pack-option-price">{{money ($.Product.Discounted .Price)}}</span>
+              <span class="pack-option-percan">{{money ($.Product.Discounted .PerCan)}} / {{$.Product.PackUnit}}</span>
             </label>
             {{end}}
             {{end}}
@@ -163,7 +171,7 @@
           {{end}}
           <div class="add-form">
             <label>
-              Quantity{{if .Packs}} (packs or pieces){{else if .Weights}} (packs){{end}}
+              Quantity <span class="qty-unit" data-qty-unit>{{if .Packs}}{{.PackUnit}}s{{else if .Weights}}bags{{else if .Volumes}}bottles{{else}}units{{end}}</span>
               <input type="number" data-qty min="1" max="{{.Quantity}}" value="1">
             </label>
             <button type="button"
@@ -171,25 +179,98 @@
                     data-add-cart
                     data-id="{{.ID}}"
                     data-name="{{.Name}}"
-                    data-price="{{printf "%.0f" .Price}}"
+                    data-price="{{printf "%.0f" .SalePrice}}"
                     data-image="{{.ImageURL}}"{{if .PerKg}} data-perkg="1"{{end}}>
               Add to cart
             </button>
           </div>
+          <p class="add-cart-hint" data-cart-inline-count hidden></p>
         </div>
         {{else}}
         <p class="stock is-oos">Out of stock</p>
-        <button type="button" class="btn btn-primary btn-add is-oos" disabled>Out of stock</button>
+        <a class="btn btn-primary btn-add is-oos" href="{{waLink (printf "Hi DPK Petstore — please let me know when %s is back in stock." .Name)}}" target="_blank" rel="noopener">Notify me on WhatsApp</a>
         {{end}}
+        <ul class="product-perks">
+          <li><a href="{{waLink (printf "Hi DPK Petstore — I'd like to ask about delivery for %s." .Name)}}" target="_blank" rel="noopener"><span aria-hidden="true">🚚</span> Same-day delivery</a></li>
+          <li><a href="/stores"><span aria-hidden="true">🏪</span> Pickup at our stores</a></li>
+          <li><a href="{{waLink (printf "Hi DPK Petstore — I have a question about %s." .Name)}}" target="_blank" rel="noopener"><span aria-hidden="true">💬</span> WhatsApp us</a></li>
+        </ul>
+
+        <div class="product-accordions">
+          <details class="product-accordion" open>
+            <summary><span>About this product</span><span class="acc-icon" aria-hidden="true">＋</span></summary>
+            <div class="product-accordion-body"><p>{{.Description}}</p></div>
+          </details>
+          <details class="product-accordion">
+            <summary><span>Delivery &amp; pickup</span><span class="acc-icon" aria-hidden="true">＋</span></summary>
+            <div class="product-accordion-body">
+              <ul class="acc-list">
+                <li>Same-day delivery in Ile-Ife on orders placed early.</li>
+                <li>Pickup at our Mayfair or Aladanla stores.</li>
+                <li>We confirm every order on WhatsApp before dispatch.</li>
+              </ul>
+              <a class="acc-link" href="/stores">See store addresses &amp; hours →</a>
+            </div>
+          </details>
+          <details class="product-accordion">
+            <summary><span>Returns &amp; help</span><span class="acc-icon" aria-hidden="true">＋</span></summary>
+            <div class="product-accordion-body">
+              <p>Something not right? Message us with your order reference and we’ll sort it out.</p>
+              <a class="acc-link" href="{{waLink "Hi DPK Petstore — I need help with an order."}}" target="_blank" rel="noopener">Chat with us on WhatsApp →</a>
+            </div>
+          </details>
+        </div>
+
+        <div class="product-share">
+          <span class="product-share-label">Share</span>
+          <button type="button" class="share-btn" data-copy-link="{{$.Canonical}}">Copy link</button>
+          <a class="share-btn" href="https://wa.me/?text={{urlquery (printf "Look at %s at DPK Petstore: %s" .Name $.Canonical)}}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="share-btn" href="https://www.facebook.com/sharer/sharer.php?u={{urlquery $.Canonical}}" target="_blank" rel="noopener">Facebook</a>
+        </div>
+
         <a class="back-link" href="/shop">← Back to shop</a>
       </div>
     </div>
+
+    <section class="product-extras" aria-label="More from DPK">
+      <div class="product-extras-grid">
+        <a class="product-extra-card extra-delivery" href="{{waLink (printf "Hi DPK Petstore — I'd like to ask about delivery for %s." .Name)}}" target="_blank" rel="noopener">
+          <span class="extra-icon" aria-hidden="true">🚚</span>
+          <strong>Same-day delivery</strong>
+          <span>In Ile-Ife, on early orders</span>
+          <span class="extra-link">Ask about delivery →</span>
+        </a>
+        <a class="product-extra-card extra-pickup" href="/stores">
+          <span class="extra-icon" aria-hidden="true">🏪</span>
+          <strong>Two stores</strong>
+          <span>Mayfair &amp; Aladanla</span>
+          <span class="extra-link">See addresses →</span>
+        </a>
+        <a class="product-extra-card extra-pay" href="{{waLink "Hi DPK Petstore — how do I pay for my order?"}}" target="_blank" rel="noopener">
+          <span class="extra-icon" aria-hidden="true">💳</span>
+          <strong>Bank transfer</strong>
+          <span>Moniepoint · confirmed by us</span>
+          <span class="extra-link">How it works →</span>
+        </a>
+        <a class="product-extra-card extra-help" href="{{waLink (printf "Hi DPK Petstore — I have a question about %s." .Name)}}" target="_blank" rel="noopener">
+          <span class="extra-icon" aria-hidden="true">💬</span>
+          <strong>Talk to a human</strong>
+          <span>WhatsApp {{$.Contact.WhatsApp}}</span>
+          <span class="extra-link">Chat now →</span>
+        </a>
+      </div>
+      <nav class="product-aisles" aria-label="Shop other aisles">
+        <span class="product-aisles-label">Other things we have</span>
+        {{range shopGroups}}<a class="aisle-chip aisle-{{.ID}}" href="/shop?group={{.ID}}">{{.Label}}</a>{{end}}
+      </nav>
+    </section>
+
     {{if $.Related}}
     <section class="section related-products">
       <div class="section-head-row">
         <div>
           <h2><span class="head-paw" aria-hidden="true"></span> Keep the basket full</h2>
-          <p>More {{categoryLabel .Category}} for your pet.</p>
+          <p>More picks from across the shelf.</p>
         </div>
         <a class="text-link" href="/shop?category={{urlquery .Category}}">See the full shelf →</a>
       </div>

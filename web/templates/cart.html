@@ -3,18 +3,44 @@
 {{template "nav" .}}
 
 <main class="cart-page">
-  <header class="page-banner page-banner-slim">
-    <div class="page-banner-inner">
-      <p class="brand-mark">DPK Petstore</p>
-      <h1>Your cart</h1>
+  <header class="cart-hero">
+    <div class="cart-hero-inner">
+      <div class="cart-hero-copy">
+        <p class="cart-hero-kicker">Almost yours</p>
+        <h1>Your cart <span class="cart-hero-paw" aria-hidden="true">🐾</span></h1>
+        <p class="cart-hero-meta"><span id="cart-hero-count">0 items</span> · saved on this device for 7 days</p>
+      </div>
+      <ol class="cart-steps" aria-label="Checkout steps">
+        <li class="is-active"><span>1</span> Cart</li>
+        <li><span>2</span> Details</li>
+        <li><span>3</span> Payment</li>
+        <li><span>4</span> Done</li>
+      </ol>
     </div>
   </header>
 
   <div class="page cart-body">
-    <div id="cart-root">
+    <div id="cart-root" data-whatsapp="{{.Contact.WhatsAppLink}}">
       <div class="empty-state"><p>Loading cart…</p></div>
     </div>
   </div>
+
+  {{if .Products}}
+  <section class="section cart-recs">
+    <div class="section-head-row">
+      <div>
+        <h2><span class="head-paw" aria-hidden="true"></span> Forgetting these?</h2>
+        <p>Popular picks people add before checking out.</p>
+      </div>
+      <a class="text-link" href="/shop">See the full shelf →</a>
+    </div>
+    <div class="product-grid">
+      {{range .Products}}
+        {{template "product-card" .}}
+      {{end}}
+    </div>
+  </section>
+  {{end}}
 </main>
 
 {{template "footer" .}}

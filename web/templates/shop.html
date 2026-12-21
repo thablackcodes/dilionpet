@@ -34,6 +34,10 @@
   {{end}}
 
   <div class="page shop-layout">
+    <aside class="shop-filters" id="shop-filters">
+      {{template "shop-filters.html" .}}
+    </aside>
+    <div class="shop-content">
     {{if .Filter.Search}}
     <p class="search-chip">Results for “{{.Filter.Search}}” · <a href="/shop">Clear</a></p>
     {{end}}
@@ -61,6 +65,7 @@
 
     <div id="product-grid-wrap">
       {{template "product-grid.html" .}}
+    </div>
     </div>
   </div>
 </main>
