@@ -3,6 +3,7 @@ package handlers
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -751,6 +752,23 @@ func (h *Handlers) AdminOrderPayment(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/orders/"+url.PathEscape(o.Reference)+"?flash="+url.QueryEscape("Payment → "+string(o.PaymentStatus)), http.StatusSeeOther)
 }
 
+func (h *Handlers) AdminOrderDelete(w http.ResponseWriter, r *http.Request) {
+	ref := chi.URLParam(r, "ref")
+	err := h.Orders.DeletePending(r.Context(), ref)
+	if err != nil {
+		msg := "Could not delete order."
+		switch {
+		case errors.Is(err, services.ErrOrderNotFound):
+			msg = "Order not found."
+		case errors.Is(err, services.ErrOrderNotPending):
+			msg = "Only pending orders can be deleted."
+		}
+		http.Redirect(w, r, "/admin/orders/"+url.PathEscape(ref)+"?flash="+url.QueryEscape(msg), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/admin/orders?flash="+url.QueryEscape("Pending order "+ref+" deleted and stock restored."), http.StatusSeeOther)
+}
+
 func productSaveError(err error) string {
 	msg := err.Error()
 	lower := strings.ToLower(msg)
@@ -770,6 +788,14 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		}
 	}
 	price, priceErr := strconv.ParseFloat(strings.TrimSpace(r.FormValue("price")), 64)
+	discount := 0
+	if r.FormValue("discount_enabled") != "" {
+		d, err := strconv.Atoi(strings.TrimSpace(r.FormValue("discount_percent")))
+		if err != nil || d < 1 || d > 90 {
+			return services.ProductInput{}, "enter a discount between 1 and 90, or uncheck Discount on"
+		}
+		discount = d
+	}
 	qtyValue, qtyErr := strconv.ParseFloat(strings.TrimSpace(r.FormValue("quantity")), 64)
 
 	// Kept existing photos come in as hidden fields; new ones as files.
@@ -873,6 +899,16 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 		}
 	}
 
+	bagSizeKg := 0.0
+	if opts.Weights {
+		if raw := strings.TrimSpace(r.FormValue("bag_size_kg")); raw != "" {
+			parsed, err := strconv.ParseFloat(raw, 64)
+			if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 {
+				return services.ProductInput{}, "bag size must be a number ≥ 0 kg"
+			}
+			bagSizeKg = parsed
+		}
+	}
 	var weights []services.ProductWeightInput
 	if opts.Weights {
 		kgs := r.Form["weight_kg"]
@@ -925,7 +961,10 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 				if len([]rune(label)) > 40 {
 					return services.ProductInput{}, "pack names must be 40 characters or fewer"
 				}
-				kg = models.BagStockUnits(label)
+				if bagSizeKg <= 0 {
+					return services.ProductInput{}, "set the bag size (kg) before adding a named bag"
+				}
+				kg = bagSizeKg * models.BagStockUnits(label)
 			} else {
 				parsed, kerr := strconv.ParseFloat(rawKg, 64)
 				if kerr != nil || parsed <= 0 {
@@ -1069,12 +1108,34 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 	qty := 0
 	weightStockKg := 0.0
+	piecesPerPack := 0
+	if category.SupportsCans() {
+		if raw := strings.TrimSpace(r.FormValue("pieces_per_pack")); raw != "" {
+			n, err := strconv.Atoi(raw)
+			if err != nil || n <= 0 {
+				return services.ProductInput{}, "pieces per pack must be a whole number (1 or more)"
+			}
+			piecesPerPack = n
+		}
+	}
 	if len(weights) > 0 {
 		if math.IsNaN(qtyValue) || math.IsInf(qtyValue, 0) || qtyValue < 0 {
-			return services.ProductInput{}, "weight stock must be a valid number ≥ 0 kg"
+			return services.ProductInput{}, "stock must be a valid number ≥ 0"
 		}
-		weightStockKg = qtyValue
-		qty = int(math.Ceil(qtyValue))
+		if bagSizeKg > 0 {
+			// The form asks for bags; stock is stored in kg.
+			weightStockKg = qtyValue * bagSizeKg
+		} else {
+			weightStockKg = qtyValue
+		}
+		qty = int(math.Ceil(weightStockKg))
+	} else if piecesPerPack > 0 {
+		// The admin enters packs; stock is stored as pieces so single pieces
+		// and packs can both be sold.
+		if math.IsNaN(qtyValue) || math.IsInf(qtyValue, 0) || qtyValue < 0 {
+			return services.ProductInput{}, "number of packs must be a valid number ≥ 0"
+		}
+		qty = int(math.Round(qtyValue * float64(piecesPerPack)))
 	} else {
 		if math.Trunc(qtyValue) != qtyValue || qtyValue > float64(math.MaxInt) || qtyValue < 0 {
 			return services.ProductInput{}, "quantity must be a whole number ≥ 0"
@@ -1083,27 +1144,30 @@ func parseProductForm(h *Handlers, r *http.Request) (services.ProductInput, stri
 	}
 
 	in := services.ProductInput{
-		Name:          strings.TrimSpace(r.FormValue("name")),
-		Description:   strings.TrimSpace(r.FormValue("description")),
-		Sizes:         sizes,
-		Flavors:       flavors,
-		Colors:        colors,
-		ExtraChoices:  extraChoices,
-		CategoryGroup: groupID,
-		Volumes:       volumes,
-		VolumeML:      0,
-		Price:         price,
-		Quantity:      qty,
-		WeightStockKg: weightStockKg,
-		Category:      category,
-		Options:       opts,
-		OptionsSet:    r.FormValue("opts") != "",
-		PerKg:         r.FormValue("per_kg") == "1" || r.FormValue("per_kg") == "on",
-		Images:        images,
-		Packs:         packs,
-		Weights:       weights,
-		Featured:      r.FormValue("featured") == "1" || r.FormValue("featured") == "on",
-		ProductStatus: models.ProductStatus(r.FormValue("status")),
+		Name:            strings.TrimSpace(r.FormValue("name")),
+		Description:     strings.TrimSpace(r.FormValue("description")),
+		Sizes:           sizes,
+		Flavors:         flavors,
+		Colors:          colors,
+		ExtraChoices:    extraChoices,
+		CategoryGroup:   groupID,
+		Volumes:         volumes,
+		VolumeML:        0,
+		Price:           price,
+		DiscountPercent: discount,
+		Quantity:        qty,
+		WeightStockKg:   weightStockKg,
+		BagSizeKg:       bagSizeKg,
+		PiecesPerPack:   piecesPerPack,
+		Category:        category,
+		Options:         opts,
+		OptionsSet:      r.FormValue("opts") != "",
+		PerKg:           r.FormValue("per_kg") == "1" || r.FormValue("per_kg") == "on",
+		Images:          images,
+		Packs:           packs,
+		Weights:         weights,
+		Featured:        r.FormValue("featured") == "1" || r.FormValue("featured") == "on",
+		ProductStatus:   models.ProductStatus(r.FormValue("status")),
 	}
 	if in.ProductStatus == "" {
 		in.ProductStatus = models.StatusAvailable
@@ -1178,6 +1242,8 @@ func productFromInput(in services.ProductInput) *models.Product {
 		Price:         in.Price,
 		Quantity:      in.Quantity,
 		WeightStockKg: in.WeightStockKg,
+		BagSizeKg:     in.BagSizeKg,
+		PiecesPerPack: in.PiecesPerPack,
 		Category:      in.Category,
 		PerKg:         in.PerKg,
 		Featured:      in.Featured,
