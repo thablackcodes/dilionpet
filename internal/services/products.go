@@ -32,8 +32,8 @@ const publicImageSQL = `CASE
 END`
 
 const productSelect = `
-	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.quantity,
-	       p.weight_stock_kg,
+	SELECT p.id, p.name, COALESCE(p.description,''), p.product_status, p.price, p.discount_percent, p.quantity,
+	       p.weight_stock_kg, p.bag_size_kg, p.pieces_per_pack,
 	       p.category, COALESCE(p.size,''), p.sizes, p.volume_ml, COALESCE(p.volumes, '[]'::jsonb), p.per_kg, ` + publicImageSQL + `,
 	       EXISTS (SELECT 1 FROM product_packs pp WHERE pp.product_id = p.id),
 	       EXISTS (SELECT 1 FROM product_weights pw WHERE pw.product_id = p.id),
@@ -111,16 +111,36 @@ func (s *ProductService) LatestProductUpdate(ctx context.Context) (time.Time, er
 	return updated, err
 }
 
-// Related returns the closest products from the same category for the
-// internal "more like this" row on the product page.
+// Related returns a mix for the "more like this" row on the product page:
+// half from the same aisle, then other products so the row shows more of the
+// shop than one category.
 func (s *ProductService) Related(ctx context.Context, id string, category models.PetCategory, limit int) ([]models.Product, error) {
 	if limit <= 0 {
 		limit = 4
 	}
-	rows, err := s.pool.Query(ctx, productSelect+`
+	sameLimit := (limit + 1) / 2
+	out, err := s.relatedProducts(ctx, productSelect+`
 		WHERE p.category = $1 AND p.id <> $2
 		ORDER BY (p.product_status = 'AVAILABLE' AND p.quantity > 0) DESC, p.featured DESC, p.created_at DESC
-		LIMIT $3`, string(category), id, limit)
+		LIMIT $3`, string(category), id, sameLimit)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) < limit {
+		more, err := s.relatedProducts(ctx, productSelect+`
+			WHERE p.category <> $1 AND p.id <> $2
+			ORDER BY (p.product_status = 'AVAILABLE' AND p.quantity > 0) DESC, p.featured DESC, p.created_at DESC
+			LIMIT $3`, string(category), id, limit-len(out))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, more...)
+	}
+	return out, nil
+}
+
+func (s *ProductService) relatedProducts(ctx context.Context, query string, args ...any) ([]models.Product, error) {
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -140,42 +160,14 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 	page := pagination.Normalize(f.Page, f.PerPage, 15, 0)
 	f.Page, f.PerPage = page.Number, page.Limit
 
-	where := []string{"1=1"}
-	args := []any{}
-	i := 1
-
-	if f.Category != "" {
-		where = append(where, fmt.Sprintf("p.category = $%d", i))
-		args = append(args, f.Category)
-		i++
-	} else if len(f.GroupCategories) > 0 {
-		where = append(where, fmt.Sprintf("p.category::text = ANY($%d)", i))
-		args = append(args, f.GroupCategories)
-		i++
-	}
+	clause, args := productWhereClause(f)
+	i := len(args) + 1
 	// Match each word independently, so word order, punctuation, and extra
 	// whitespace do not hide products. Parameters never become LIKE wildcards.
 	terms := strings.FieldsFunc(strings.ToLower(f.Search), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 	if len(terms) == 0 && strings.TrimSpace(f.Search) != "" {
 		terms = []string{strings.ToLower(strings.TrimSpace(f.Search))}
 	}
-	for _, term := range terms {
-		where = append(where, fmt.Sprintf("(strpos(lower(concat_ws(' ', p.name, p.description, replace(p.category::text, '_', ' '))), $%d) > 0 OR strpos(regexp_replace(lower(p.name), '[^[:alnum:]]', '', 'g'), $%d) > 0)", i, i))
-		args = append(args, term)
-		i++
-	}
-	if f.MinPrice != nil {
-		where = append(where, fmt.Sprintf("p.price >= $%d", i))
-		args = append(args, *f.MinPrice)
-		i++
-	}
-	if f.MaxPrice != nil {
-		where = append(where, fmt.Sprintf("p.price <= $%d", i))
-		args = append(args, *f.MaxPrice)
-		i++
-	}
-
-	clause := strings.Join(where, " AND ")
 
 	var total int
 	countQ := "SELECT COUNT(*) FROM products p WHERE " + clause
@@ -206,6 +198,126 @@ func (s *ProductService) List(ctx context.Context, f models.ProductFilter) ([]mo
 
 	products, err := scanProducts(rows)
 	return products, total, err
+}
+
+// productWhereClause builds the shared WHERE clause for the shop list and its
+// filter counts. Every value is a query parameter, never string-concatenated.
+func productWhereClause(f models.ProductFilter) (string, []any) {
+	where := []string{"1=1"}
+	args := []any{}
+	i := 1
+
+	if f.Category != "" {
+		where = append(where, fmt.Sprintf("p.category = $%d", i))
+		args = append(args, f.Category)
+		i++
+	} else if len(f.GroupCategories) > 0 {
+		where = append(where, fmt.Sprintf("p.category::text = ANY($%d)", i))
+		args = append(args, f.GroupCategories)
+		i++
+	}
+	terms := strings.FieldsFunc(strings.ToLower(f.Search), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	if len(terms) == 0 && strings.TrimSpace(f.Search) != "" {
+		terms = []string{strings.ToLower(strings.TrimSpace(f.Search))}
+	}
+	for _, term := range terms {
+		where = append(where, fmt.Sprintf("(strpos(lower(concat_ws(' ', p.name, p.description, replace(p.category::text, '_', ' '))), $%d) > 0 OR strpos(regexp_replace(lower(p.name), '[^[:alnum:]]', '', 'g'), $%d) > 0)", i, i))
+		args = append(args, term)
+		i++
+	}
+	if f.MinPrice != nil {
+		where = append(where, fmt.Sprintf("p.price >= $%d", i))
+		args = append(args, *f.MinPrice)
+		i++
+	}
+	if f.MaxPrice != nil {
+		where = append(where, fmt.Sprintf("p.price <= $%d", i))
+		args = append(args, *f.MaxPrice)
+		i++
+	}
+	if f.MinWeightKg != nil || f.MaxWeightKg != nil {
+		cond := "pwf.product_id = p.id"
+		if f.MinWeightKg != nil {
+			cond += fmt.Sprintf(" AND pwf.kg >= $%d", i)
+			args = append(args, *f.MinWeightKg)
+			i++
+		}
+		if f.MaxWeightKg != nil {
+			cond += fmt.Sprintf(" AND pwf.kg < $%d", i)
+			args = append(args, *f.MaxWeightKg)
+			i++
+		}
+		where = append(where, "EXISTS (SELECT 1 FROM product_weights pwf WHERE "+cond+")")
+	}
+	switch f.Availability {
+	case "in_stock":
+		where = append(where, "p.product_status = 'AVAILABLE'")
+	case "out_of_stock":
+		where = append(where, "p.product_status <> 'AVAILABLE'")
+	}
+	return strings.Join(where, " AND "), args
+}
+
+// WeightFacets counts products per weight range for the shop filter. Counts
+// ignore the shopper's current weight choice so they can see the other ranges,
+// but keep every other filter (category, search, price).
+func (s *ProductService) WeightFacets(ctx context.Context, f models.ProductFilter) ([]models.WeightFacet, error) {
+	base := f
+	base.MinWeightKg = nil
+	base.MaxWeightKg = nil
+	facets := models.WeightFacets()
+	for idx := range facets {
+		bucket := &facets[idx]
+		bf := base
+		if bucket.Min > 0 {
+			min := bucket.Min
+			bf.MinWeightKg = &min
+		}
+		if bucket.Max > 0 {
+			max := bucket.Max
+			bf.MaxWeightKg = &max
+		}
+		clause, args := productWhereClause(bf)
+		if err := s.pool.QueryRow(ctx, "SELECT COUNT(DISTINCT p.id) FROM products p WHERE "+clause, args...).Scan(&bucket.Count); err != nil {
+			return nil, err
+		}
+		bucket.Active = weightFacetMatches(f, *bucket)
+	}
+	return facets, nil
+}
+
+// weightFacetMatches reports whether the shopper's current weight filter
+// selects exactly this range.
+func weightFacetMatches(f models.ProductFilter, b models.WeightFacet) bool {
+	minOK := b.Min == 0 && f.MinWeightKg == nil
+	if b.Min > 0 {
+		minOK = f.MinWeightKg != nil && *f.MinWeightKg == b.Min
+	}
+	maxOK := b.Max == 0 && f.MaxWeightKg == nil
+	if b.Max > 0 {
+		maxOK = f.MaxWeightKg != nil && *f.MaxWeightKg == b.Max
+	}
+	return minOK && maxOK
+}
+
+// AvailabilityFacets counts products per availability choice for the shop
+// filter. Counts ignore the shopper's current availability choice so they
+// can see the other option, but keep every other filter (category, search,
+// price, weight range).
+func (s *ProductService) AvailabilityFacets(ctx context.Context, f models.ProductFilter) ([]models.AvailabilityFacet, error) {
+	base := f
+	base.Availability = ""
+	facets := models.AvailabilityFacets()
+	for idx := range facets {
+		bf := base
+		bf.Availability = facets[idx].Value
+		clause, args := productWhereClause(bf)
+		if err := s.pool.QueryRow(ctx, "SELECT COUNT(DISTINCT p.id) FROM products p WHERE "+clause, args...).Scan(&facets[idx].Count); err != nil {
+			return nil, err
+		}
+		facets[idx].Active = f.Availability == facets[idx].Value
+	}
+	return facets, nil
 }
 
 func (s *ProductService) Featured(ctx context.Context, limit int) ([]models.Product, error) {
@@ -291,7 +403,8 @@ func scanProduct(row scannable) (*models.Product, error) {
 	var status, category string
 	var sizes, volumes, flavors, colors, extras []byte
 	err := row.Scan(
-		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.Quantity, &p.WeightStockKg,
+		&p.ID, &p.Name, &p.Description, &status, &p.Price, &p.DiscountPercent, &p.Quantity, &p.WeightStockKg,
+		&p.BagSizeKg, &p.PiecesPerPack,
 		&category, &p.Size, &sizes, &p.VolumeML, &volumes, &p.PerKg, &p.ImageURL, &p.HasPacks, &p.HasWeights,
 		&p.MinWeightKg, &p.MinPackPerCan, &flavors, &colors, &extras,
 		&p.Featured, &p.CreatedAt,
@@ -395,17 +508,20 @@ type ProductInput struct {
 	Options models.CategoryOptions
 	// OptionsSet says the form included the category option checkboxes, so an
 	// all-false Options value means "nothing ticked" rather than "not sent".
-	OptionsSet    bool
-	Price         float64
-	Quantity      int
-	WeightStockKg float64
-	Category      models.PetCategory
-	PerKg         bool
-	Images        []ProductImageInput
-	Packs         []ProductPackInput
-	Weights       []ProductWeightInput
-	Featured      bool
-	ProductStatus models.ProductStatus
+	OptionsSet      bool
+	Price           float64
+	DiscountPercent int
+	Quantity        int
+	WeightStockKg   float64
+	BagSizeKg       float64
+	PiecesPerPack   int
+	Category        models.PetCategory
+	PerKg           bool
+	Images          []ProductImageInput
+	Packs           []ProductPackInput
+	Weights         []ProductWeightInput
+	Featured        bool
+	ProductStatus   models.ProductStatus
 }
 
 func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.Product, error) {
@@ -429,9 +545,9 @@ func (s *ProductService) Create(ctx context.Context, in ProductInput) (*models.P
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	_, err = tx.Exec(ctx, `
-		INSERT INTO products (id, name, description, price, quantity, weight_stock_kg, category, size, per_kg, image_url, featured, product_status)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.Size, in.PerKg, "", in.Featured, string(in.ProductStatus))
+		INSERT INTO products (id, name, description, price, discount_percent, quantity, weight_stock_kg, bag_size_kg, pieces_per_pack, category, size, per_kg, image_url, featured, product_status)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+	`, id, in.Name, in.Description, in.Price, in.DiscountPercent, in.Quantity, in.WeightStockKg, in.BagSizeKg, in.PiecesPerPack, string(in.Category), in.Size, in.PerKg, "", in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -518,11 +634,11 @@ func (s *ProductService) Update(ctx context.Context, id string, in ProductInput)
 	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE products
-		SET name = $2, description = $3, price = $4, quantity = $5, weight_stock_kg = $6, category = $7,
-		    size = $8, per_kg = $9, image_url = $10, featured = $11, product_status = $12,
-		    updated_at = NOW()
+		SET name = $2, description = $3, price = $4, discount_percent = $5, quantity = $6, weight_stock_kg = $7, bag_size_kg = $8,
+		    pieces_per_pack = $9, category = $10, size = $11, per_kg = $12, image_url = $13, featured = $14,
+		    product_status = $15, updated_at = NOW()
 		WHERE id = $1
-	`, id, in.Name, in.Description, in.Price, in.Quantity, in.WeightStockKg, string(in.Category), in.Size, in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
+	`, id, in.Name, in.Description, in.Price, in.DiscountPercent, in.Quantity, in.WeightStockKg, in.BagSizeKg, in.PiecesPerPack, string(in.Category), in.Size, in.PerKg, firstURL, in.Featured, string(in.ProductStatus))
 	if err != nil {
 		return nil, err
 	}
@@ -1176,6 +1292,10 @@ func normalizeProductInput(in *ProductInput, opts models.CategoryOptions) {
 	if !opts.Weights {
 		in.Weights = nil
 		in.PerKg = false
+		in.BagSizeKg = 0
+	}
+	if !in.Category.SupportsCans() {
+		in.PiecesPerPack = 0
 	}
 	if !opts.Cans {
 		in.Packs = nil
@@ -1313,11 +1433,20 @@ func validateProductInput(in *ProductInput, opts models.CategoryOptions) error {
 	if in.Price < 0 {
 		return fmt.Errorf("price must be ≥ 0")
 	}
+	if in.DiscountPercent < 0 || in.DiscountPercent > 90 {
+		return fmt.Errorf("discount must be between 0 and 90 percent")
+	}
 	if in.Quantity < 0 {
 		return fmt.Errorf("quantity must be ≥ 0")
 	}
 	if math.IsNaN(in.WeightStockKg) || math.IsInf(in.WeightStockKg, 0) || in.WeightStockKg < 0 || in.WeightStockKg > 9999999.999 || math.Abs(in.WeightStockKg*1000-math.Round(in.WeightStockKg*1000)) > 0.000001 {
 		return fmt.Errorf("weight stock must be non-negative with at most three decimal places")
+	}
+	if math.IsNaN(in.BagSizeKg) || math.IsInf(in.BagSizeKg, 0) || in.BagSizeKg < 0 || in.BagSizeKg > 999999.999 || math.Abs(in.BagSizeKg*1000-math.Round(in.BagSizeKg*1000)) > 0.000001 {
+		return fmt.Errorf("bag size must be non-negative with at most three decimal places")
+	}
+	if in.PiecesPerPack < 0 || in.PiecesPerPack > 1000000 {
+		return fmt.Errorf("pieces per pack must be between 0 and 1,000,000")
 	}
 	if !in.Category.Valid() {
 		return fmt.Errorf("invalid category")
