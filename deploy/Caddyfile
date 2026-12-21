@@ -1,0 +1,18 @@
+# DPK Petstore production edge (example)
+#
+# Copy to the server and point the domain at the Docker network. Caddy
+# provisions TLS automatically once the domain resolves. The canonical host is
+# the www subdomain: the apex is permanently redirected to it.
+
+{
+	email you@example.com
+}
+
+https://www.dilionpet.com.ng {
+	encode zstd gzip
+	reverse_proxy dpk-petstore-app:8080
+}
+
+https://dilionpet.com.ng {
+	redir https://www.dilionpet.com.ng{uri} permanent
+}
