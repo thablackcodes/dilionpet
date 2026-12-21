@@ -59,7 +59,41 @@ docker compose exec app ./imgfix # or inside the running container
 
 If you already have `DATABASE_URL` in `.env` (e.g. Render), `make run` / `go run ./cmd/server` uses that. Remote hosts get `sslmode=require` automatically when missing.
 
-Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `ENV` (`APP_ENV` is also supported), `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+Optional env: `PORT`, `SESSION_SECRET`, `CART_TTL_DAYS` (default 7), `COOKIE_SECURE`, `ENV` (`APP_ENV` is also supported), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SITE_URL`, `GOOGLE_SITE_VERIFICATION`, `GA_MEASUREMENT_ID`, `INDEXNOW_KEY`.
+
+## SEO
+
+The site ships with the technical SEO basics already wired up:
+
+- `/robots.txt` and `/sitemap.xml` are generated from the live catalogue (every product, category, shop section and store page).
+- Every page has a unique title, meta description, canonical URL, Open Graph/Twitter cards and JSON-LD structured data (PetStore + WebSite on all pages, Product + Breadcrumb on product pages, store pages get their own LocalBusiness markup).
+- Cart, checkout and order pages are `noindex`.
+- `SITE_URL` sets the public origin used in canonical/sitemap/schema URLs. It defaults to `https://www.dilionpet.com.ng`; set it if the domain changes.
+- `GA_MEASUREMENT_ID` enables the optional Google Analytics 4 snippet.
+- `INDEXNOW_KEY` enables Bing/Yandex instant indexing (`/KEY.txt` key file plus pings after product create/update/delete).
+
+To get Google to index the site:
+
+1. Add the domain in [Google Search Console](https://search.google.com/search-console) and verify ownership (DNS or the HTML tag — put the token in `GOOGLE_SITE_VERIFICATION`).
+2. Submit `https://www.dilionpet.com.ng/sitemap.xml` under **Sitemaps**.
+3. Use **URL Inspection → Request indexing** for the home page and a few key product pages.
+4. Create a [Google Business Profile](https://business.google.com) for both stores with the same name, address and phone as the site. Local listings are the biggest driver for “pet shop near me” searches.
+5. Keep product names/descriptions specific (e.g. “Royal Canin Mini Adult 8kg” rather than “dog food”), and add new products regularly — Google favours sites that stay active.
+
+Ranking on page one is not guaranteed by code alone: it also needs backlinks (suppliers, local directories, social profiles), reviews, and time.
+
+## Stores
+
+Dedicated local landing pages for the two physical shops: `/stores`, `/stores/mayfair` and `/stores/aladanla`. Each store page carries its own LocalBusiness structured data, address, map embed and WhatsApp directions.
+
+## Deploy host rules
+
+The canonical host is the **www** subdomain. The edge (Caddy example in `deploy/Caddyfile`) permanently redirects the apex to it, and `SITE_URL` is set to `https://www.dilionpet.com.ng`.
+
+- `https://dilionpet.com.ng` → 301 redirect to `https://www.dilionpet.com.ng` (+ any path)
+- `https://www.dilionpet.com.ng` → serve the app
+
+If the business ever wants the apex instead, flip `SITE_URL` and the redirect direction in `deploy/Caddyfile`.
 
 ## Admin
 
