@@ -162,6 +162,23 @@ func (c PetCategory) SupportsCans() bool {
 	return c == CategoryCannedFood || c == CategoryCatCannedFood
 }
 
+// PackUnit is the word shoppers see for one unit inside a multi-unit pack.
+// Canned food keeps the familiar "can"; every other category (tablets, treats,
+// sachets) is sold as a "piece".
+func (c PetCategory) PackUnit() string {
+	if c.SupportsCans() {
+		return "can"
+	}
+	return "piece"
+}
+
+func (c PetCategory) PackUnitPlural() string {
+	if c.SupportsCans() {
+		return "cans"
+	}
+	return "pieces"
+}
+
 func (c PetCategory) SupportsFlavors() bool {
 	return c.SupportsCans()
 }
@@ -258,8 +275,9 @@ type ProductImage struct {
 	ImageURL  string
 }
 
-// ProductPack is an optional multi-can bundle (for example 6 cans) with its
-// own price. Products without packs are sold at the base per-unit price.
+// ProductPack is an optional multi-unit bundle (for example 6 cans or 10
+// tablets) with its own price. Products without packs are sold at the base
+// per-unit price.
 type ProductPack struct {
 	ID        string
 	ProductID string
@@ -267,7 +285,7 @@ type ProductPack struct {
 	Price     float64
 }
 
-// PerCan returns the effective price of one can inside the pack.
+// PerCan returns the effective price of one unit inside the pack.
 func (p ProductPack) PerCan() float64 {
 	if p.Cans <= 0 {
 		return 0
@@ -492,13 +510,13 @@ type Product struct {
 	PerKg         bool            // sold by weight; price is per kilogram
 	ImageURL      string          // primary / thumbnail image
 	Images        []ProductImage  // full gallery, ordered
-	Packs         []ProductPack   // optional multi-can bundles
+	Packs         []ProductPack   // optional multi-unit packs
 	Weights       []ProductWeight // optional weight options (kg)
-	HasPacks      bool            // true when the product has can packs
+	HasPacks      bool            // true when the product has packs
 	HasWeights    bool            // true when the product has weight options
 	InStock       bool            // true when at least one sellable unit can be fulfilled
 	MinWeightKg   float64         // smallest configured weight option
-	MinPackPerCan float64         // cheapest pack price ÷ cans; 0 when no packs
+	MinPackPerCan float64         // cheapest pack price ÷ units; 0 when no packs
 	Featured      bool
 	CreatedAt     time.Time
 	RatingAvg     float64 // 0 when no ratings yet
@@ -508,6 +526,15 @@ type Product struct {
 
 func (p Product) IsNew() bool {
 	return !p.CreatedAt.IsZero() && time.Since(p.CreatedAt) < 21*24*time.Hour
+}
+
+// PackUnit is the single-unit name used by the pack picker ("can", "piece").
+func (p Product) PackUnit() string {
+	return p.Category.PackUnit()
+}
+
+func (p Product) PackUnitPlural() string {
+	return p.Category.PackUnitPlural()
 }
 
 func (p Product) ExtraValues(name string) []string {
@@ -598,7 +625,7 @@ type OrderItem struct {
 	VolumeML     int
 	Flavor       string
 	Color        string
-	PackCans     int         // cans per unit (0 = single unit / not a pack)
+	PackCans     int         // units per pack (0 = single unit / not a pack)
 	WeightKg     float64     // kg per unit (0 = not sold by weight option)
 	WeightLabel  string      // pack name shown at checkout ("1 bag"); empty = kg
 	Extras       []ExtraPick // custom options chosen at checkout
@@ -624,6 +651,18 @@ func (i OrderItem) DisplayVolume() string {
 		return ""
 	}
 	return strconv.Itoa(i.VolumeML) + " ml"
+}
+
+// DisplayPack is the pack name on an order line, e.g. "6-can pack" or
+// "10-piece pack". Products without a loaded category fall back to "pack".
+func (i OrderItem) DisplayPack() string {
+	if i.PackCans <= 0 {
+		return ""
+	}
+	if i.Product == nil {
+		return strconv.Itoa(i.PackCans) + "-pack"
+	}
+	return strconv.Itoa(i.PackCans) + "-" + i.Product.PackUnit() + " pack"
 }
 
 // ExtraSummary is "Material: Cotton · Scent: Rose" for order lines.
@@ -868,8 +907,16 @@ type Testimonial struct {
 
 type StoreLocation struct {
 	Name    string
+	Slug    string
 	Address string
 	MapURL  string
+	// Blurb is a short sentence shown on the store page.
+	Blurb string
+	// Hours is a human-readable line, e.g. "Mon–Sat, 8am–7pm".
+	Hours string
+	// OpeningHours uses schema.org syntax, e.g. "Mo-Sa 08:00-19:00".
+	// Leave empty when the hours are not confirmed; the schema is then omitted.
+	OpeningHours []string
 }
 
 type ContactInfo struct {
@@ -877,6 +924,16 @@ type ContactInfo struct {
 	WhatsApp     string
 	WhatsAppLink string
 	Locations    []StoreLocation
+}
+
+// Store returns the shop with the given URL slug.
+func (c ContactInfo) Store(slug string) (StoreLocation, bool) {
+	for _, loc := range c.Locations {
+		if loc.Slug == slug {
+			return loc, true
+		}
+	}
+	return StoreLocation{}, false
 }
 
 func DefaultContact() ContactInfo {
@@ -887,13 +944,20 @@ func DefaultContact() ContactInfo {
 		Locations: []StoreLocation{
 			{
 				Name:    "Mayfair",
+				Slug:    "mayfair",
 				Address: "Ojeyemih Shopping Complex, Mayfair Area, opposite BIG Choice Communication / ACE Supermarket, Ile-Ife, Osun State.",
 				MapURL:  "https://share.google/WzHnXCt4DSXBnPrWl",
+				Blurb:   "Our Mayfair shop is the one beside the shopping complex — pet food, grooming supplies, cages and the everyday things you run out of.",
+				// TODO: add confirmed hours, e.g. Hours: "Mon–Sat, 8am–7pm",
+				// and OpeningHours: []string{"Mo-Sa 08:00-19:00"}.
 			},
 			{
 				Name:    "Aladanla",
+				Slug:    "aladanla",
 				Address: "Aladanla Line 3 junction, opposite Rot-k Plaza, Ile-Ife, Osun State.",
 				MapURL:  "https://share.google/vXHHAoiK7Zq6h6DPW",
+				Blurb:   "The Aladanla shop is at the Line 3 junction — same stock, same advice, closer to home if you are on that side of town.",
+				// TODO: add confirmed hours here too.
 			},
 		},
 	}
