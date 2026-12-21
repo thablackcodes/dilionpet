@@ -27,7 +27,7 @@
           Category
           <select name="category" required data-category-select>
             {{range $.CategoryChoices}}
-            <option value="{{.Category}}" data-builtin="{{.Category.IsBuiltin}}" data-group="{{.Group}}" data-size-options="{{.Options.Sizes}}" data-size-required="{{.Options.RequiresSizes}}" data-size-kind="{{if .Options.AccessorySizing}}accessory{{else}}standard{{end}}" data-weight-options="{{.Options.Weights}}" data-can-options="{{.Options.Cans}}" data-volume-options="{{.Options.Volume}}" data-color-options="{{.Options.Colors}}" data-flavor-options="{{.Options.Flavors}}" data-extra-options="{{.Options.ExtrasAttr}}" {{if eq $.Product.Category .Category}}selected{{end}}>{{categoryLabel .Category}}</option>
+            <option value="{{.Category}}" data-builtin="{{.Category.IsBuiltin}}" data-group="{{.Group}}" data-size-options="{{.Options.Sizes}}" data-size-required="{{.Options.RequiresSizes}}" data-size-kind="{{if .Options.AccessorySizing}}accessory{{else}}standard{{end}}" data-weight-options="{{.Options.Weights}}" data-can-options="{{.Options.Cans}}" data-pack-unit="{{.Category.PackUnit}}" data-volume-options="{{.Options.Volume}}" data-color-options="{{.Options.Colors}}" data-flavor-options="{{.Options.Flavors}}" data-extra-options="{{.Options.ExtrasAttr}}" {{if eq $.Product.Category .Category}}selected{{end}}>{{categoryLabel .Category}}</option>
             {{end}}
           </select>
         </label>
@@ -42,7 +42,8 @@
       </div>
       <label>
         New category <span class="muted">(optional)</span>
-        <input name="new_category" placeholder="Only if it is not in the list, e.g. Pets perfume" maxlength="40" pattern="[A-Za-z][A-Za-z0-9 _-]{0,39}" value="{{$.CustomCategory}}" data-new-category>
+        <input name="new_category" placeholder="Only if it is not in the list, e.g. Pets perfume" maxlength="40" pattern="[A-Za-z][A-Za-z0-9 _-]{0,39}" title="Letters, numbers, spaces, hyphens and underscores only" value="{{$.CustomCategory}}" data-new-category>
+        <small class="muted">This creates the category when you save the product. You can also <a href="/admin/categories/new" target="_blank" rel="noopener">create a category first</a>.</small>
       </label>
       <label data-category-group{{if not $.CustomCategory}} hidden{{end}}>
         Shop section
@@ -66,7 +67,7 @@
         <button type="button" class="admin-option-toggle" data-option-toggle="flavors" aria-pressed="false">Flavours</button>
         <button type="button" class="admin-option-toggle" data-option-toggle="volume" aria-pressed="false">Volume</button>
         <button type="button" class="admin-option-toggle" data-option-toggle="weights" aria-pressed="false">Bags / kg</button>
-        <button type="button" class="admin-option-toggle" data-option-toggle="cans" aria-pressed="false">Can packs</button>
+        <button type="button" class="admin-option-toggle" data-option-toggle="cans" aria-pressed="false">{{if eq $.Product.PackUnit "can"}}Can packs{{else}}Pieces &amp; packs{{end}}</button>
         {{range $.CatOptions.Extras}}
         <button type="button" class="admin-option-toggle" data-extra-name="{{.}}" aria-pressed="false">{{.}}</button>
         {{end}}
@@ -146,26 +147,26 @@
       </fieldset>
 
       <fieldset class="admin-variant-card" data-variant-section="cans"{{if not $.CatOptions.Cans}} hidden{{end}}>
-        <legend>Can packs</legend>
-        <p class="muted admin-upload-hint">Enter the pack price. A ₦15,000 6-can pack shows as ₦2,500 / can to customers.</p>
+        <legend data-pack-legend>{{if eq $.Product.PackUnit "can"}}Can packs{{else}}Pieces &amp; packs{{end}}</legend>
+        <p class="muted admin-upload-hint" data-pack-hint>{{if eq $.Product.PackUnit "can"}}Enter the pack price. A ₦15,000 6-can pack shows as ₦2,500 / can to customers.{{else}}Enter the pack price. A ₦15,000 pack of 10 shows as ₦1,500 / piece to customers.{{end}}</p>
         <div class="admin-variant-rows" data-variant-rows="cans">
           {{range .Packs}}
           <div class="admin-variant-row admin-pack-row">
             <label>
-              Cans per pack
-              <input name="pack_cans" type="number" min="1" step="1" inputmode="numeric" placeholder="6" value="{{.Cans}}">
+              <span data-pack-units-label>{{if eq $.Product.PackUnit "can"}}Cans per pack{{else}}Pieces per pack{{end}}</span>
+              <input name="pack_cans" type="number" min="1" step="1" inputmode="numeric" placeholder="{{if eq $.Product.PackUnit "can"}}6{{else}}10{{end}}" value="{{.Cans}}">
             </label>
             <label>
               Pack price (₦)
               <input name="pack_price" type="number" min="0" step="1" placeholder="15000" value="{{printf "%.0f" .Price}}">
             </label>
-            <p class="admin-per-can" data-per-can>{{money .PerCan}} / can</p>
-            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove can pack">×</button>
+            <p class="admin-per-can" data-per-can>{{money .PerCan}} / {{$.Product.PackUnit}}</p>
+            <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove pack">×</button>
           </div>
           {{end}}
         </div>
-        <button type="button" class="admin-variant-add" data-variant-add="cans">+ Add can pack</button>
-        <p class="admin-variant-empty" data-variant-empty="cans">No can packs — the single-can price is used.</p>
+        <button type="button" class="admin-variant-add" data-variant-add="cans" data-pack-add>{{if eq $.Product.PackUnit "can"}}+ Add can pack{{else}}+ Add pack{{end}}</button>
+        <p class="admin-variant-empty" data-variant-empty="cans" data-pack-empty>{{if eq $.Product.PackUnit "can"}}No can packs — the single-can price is used.{{else}}No packs — the single-piece price is used.{{end}}</p>
       </fieldset>
 
       <fieldset class="admin-variant-card" data-variant-section="volume"{{if not $.CatOptions.Volume}} hidden{{end}}>
@@ -350,15 +351,15 @@
       <template data-variant-template="cans">
         <div class="admin-variant-row admin-pack-row">
           <label>
-            Cans per pack
-            <input name="pack_cans" type="number" min="1" step="1" inputmode="numeric" placeholder="6">
+            <span data-pack-units-label>{{if eq $.Product.PackUnit "can"}}Cans per pack{{else}}Pieces per pack{{end}}</span>
+            <input name="pack_cans" type="number" min="1" step="1" inputmode="numeric" placeholder="{{if eq $.Product.PackUnit "can"}}6{{else}}10{{end}}">
           </label>
           <label>
             Pack price (₦)
             <input name="pack_price" type="number" min="0" step="1" placeholder="15000">
           </label>
-          <p class="admin-per-can" data-per-can>Price per can shows here</p>
-          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove can pack">×</button>
+          <p class="admin-per-can" data-per-can>Price per {{$.Product.PackUnit}} shows here</p>
+          <button type="button" class="admin-variant-remove" data-variant-remove aria-label="Remove pack">×</button>
         </div>
       </template>
     </div>
