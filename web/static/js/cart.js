@@ -72,7 +72,7 @@
     const extras = [flavor, color, extraLine].filter(Boolean).join(" · ");
     if (i.size) return `Size: ${escapeHtml(i.size)}${extras ? " · " + extras : ""}`;
     if (i.volumeML) return `${escapeHtml(String(i.volumeML))} ml${extras ? " · " + extras : ""}`;
-    if (i.cans > 0) return `${money(i.price / i.cans)} / can${extras ? " · " + extras : ""}`;
+    if (i.cans > 0) return `${money(i.price / i.cans)} / ${escapeHtml(i.packUnit || "can")}${extras ? " · " + extras : ""}`;
     if (i.weight > 0) return `per ${escapeHtml(i.weightLabel || (i.weight + " kg"))}${extras ? " · " + extras : ""}`;
     if (extras) return extras;
     return i.perkg ? "per kg" : "each";
@@ -174,7 +174,7 @@
                 <div class="cart-product">
                   ${i.image ? `<img src="${thumbUrl(i.image)}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
-                    <h3>${escapeHtml(i.name)}${i.size ? ` <span class="cart-pack">${escapeHtml(i.size)}</span>` : ""}${i.flavor ? ` <span class="cart-pack">${escapeHtml(i.flavor)}</span>` : ""}${i.color ? ` <span class="cart-pack">${escapeHtml(i.color)}</span>` : ""}${(i.extras || []).map((extra) => extra.value ? ` <span class="cart-pack">${escapeHtml(extra.name)}: ${escapeHtml(extra.value)}</span>` : "").join("")}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-can pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${escapeHtml(i.weightLabel || (i.weight + " kg"))}</span>` : ""}</h3>
+                    <h3>${escapeHtml(i.name)}${i.size ? ` <span class="cart-pack">${escapeHtml(i.size)}</span>` : ""}${i.flavor ? ` <span class="cart-pack">${escapeHtml(i.flavor)}</span>` : ""}${i.color ? ` <span class="cart-pack">${escapeHtml(i.color)}</span>` : ""}${(i.extras || []).map((extra) => extra.value ? ` <span class="cart-pack">${escapeHtml(extra.name)}: ${escapeHtml(extra.value)}</span>` : "").join("")}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-${escapeHtml(i.packUnit || "can")} pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${escapeHtml(i.weightLabel || (i.weight + " kg"))}</span>` : ""}</h3>
                     <p class="cart-unit">${money(i.price)} ${unitLabel(i)}</p>
                     <button type="button" class="cart-remove" data-cart-remove="${i.key}">Remove</button>
                   </div>
@@ -224,7 +224,7 @@
         <ul class="checkout-lines">
           ${cart.items
             .map((i) => {
-              const extras = [i.size, i.flavor, i.color, ...(i.extras || []).map((extra) => extra.value ? `${extra.name}: ${extra.value}` : ""), i.cans > 0 ? `${i.cans}-can pack` : "", i.weight > 0 ? (i.weightLabel || `${i.weight} kg`) : ""].filter(Boolean);
+              const extras = [i.size, i.flavor, i.color, ...(i.extras || []).map((extra) => extra.value ? `${extra.name}: ${extra.value}` : ""), i.cans > 0 ? `${i.cans}-${i.packUnit || "can"} pack` : "", i.weight > 0 ? (i.weightLabel || `${i.weight} kg`) : ""].filter(Boolean);
               const label = extras.length
                 ? `${i.qty} × ${escapeHtml(i.name)} (${extras.map(escapeHtml).join(" · ")})`
                 : `${i.qty}${i.perkg ? " kg" : "×"} ${escapeHtml(i.name)}`;
@@ -291,6 +291,7 @@
         const el = btn.closest("[data-product]") || btn;
         const block = btn.closest("[data-pack-picker]");
         let cans = 0;
+        let packUnit = "can";
         let weight = 0;
         let weightLabel = "";
         let size = "";
@@ -300,6 +301,7 @@
         let extras = [];
         let price = btn.dataset.price || el.dataset.price;
         if (block) {
+          if (block.dataset.packUnit) packUnit = block.dataset.packUnit;
           const sel = block.querySelector("[data-pack-cans]:checked, [data-weight-kg]:checked, [data-product-size]:checked, [data-product-volume]:checked");
           const flavorEl = block.querySelector("[data-product-flavor]:checked") || block.querySelector("input[type=hidden][data-product-flavor]");
           if (sel) {
@@ -339,6 +341,7 @@
           image: btn.dataset.image || el.dataset.image,
           perkg: btn.dataset.perkg !== undefined ? btn.dataset.perkg : el.dataset.perkg,
           cans,
+          packUnit,
           weight,
           weightLabel,
           size,
