@@ -94,30 +94,51 @@
           <small class="muted admin-upload-hint" data-price-hint{{if or .Weights .Sizes .Volumes}} hidden{{end}}>Price for one unit.</small>
         </label>
         <label data-stock-field{{if or .Sizes .Volumes}} hidden{{end}}>
-          <span data-quantity-label>Quantity in stock</span>
-          <input name="quantity" type="number" min="0" step="{{if .Weights}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{printf "%g" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if or .Sizes .Volumes}} disabled{{end}}>
+          <span data-quantity-label>{{if .HasWeights}}{{if gt .BagSizeKg 0.0}}Bags in stock{{else}}Stock (kg){{end}}{{else if eq $.Product.PackUnit "can"}}{{if gt .PiecesPerPack 0}}Packs in stock{{else}}Pieces in stock{{end}}{{else if $.CatOptions.Cans}}Pieces in stock{{else}}Quantity in stock{{end}}</span>
+          <input name="quantity" type="number" min="0" step="{{if or .Weights (and (eq $.Product.PackUnit "can") (gt .PiecesPerPack 0))}}0.001{{else}}1{{end}}" required value="{{if .Weights}}{{if gt .BagSizeKg 0.0}}{{printf "%g" .BagStock}}{{else}}{{printf "%g" .WeightStockKg}}{{end}}{{else if and (eq $.Product.PackUnit "can") (gt .PiecesPerPack 0)}}{{printf "%g" .PackStock}}{{else}}{{.Quantity}}{{end}}" data-stock-input{{if or .Sizes .Volumes}} disabled{{end}}>
           <small class="muted admin-upload-hint" data-stock-hint{{if or .Sizes .Volumes}} hidden{{end}}>How many units you have.</small>
         </label>
       </div>
+      <div class="admin-discount-field">
+        <label class="admin-discount-toggle">
+          <input type="checkbox" name="discount_enabled" value="1" data-discount-toggle {{if gt .DiscountPercent 0}}checked{{end}}>
+          Discount on
+        </label>
+        <label>
+          Discount (%)
+          <input name="discount_percent" type="number" min="0" max="90" step="1" placeholder="0" value="{{if gt .DiscountPercent 0}}{{.DiscountPercent}}{{end}}" data-discount-input>
+          <small class="muted admin-upload-hint">Applies to the product and every size, pack, volume or weight option. Uncheck “Discount on” to remove it.</small>
+        </label>
+      </div>
+      <label data-pack-size-field{{if ne $.Product.PackUnit "can"}} hidden{{end}}>
+        Pieces per pack
+        <input name="pieces_per_pack" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 12" value="{{if gt .PiecesPerPack 0}}{{.PiecesPerPack}}{{end}}"{{if ne $.Product.PackUnit "can"}} disabled{{end}}>
+        <small class="muted admin-upload-hint">How many tins or pieces one full pack (carton) holds. Stock above is entered in packs.</small>
+      </label>
     </section>
 
     <div class="admin-variants" data-variants>
       <fieldset class="admin-variant-card" data-variant-section="weight"{{if not $.CatOptions.Weights}} hidden{{end}}>
         <legend>Bags &amp; pack sizes</legend>
-        <p class="muted admin-upload-hint">Each row is one choice for the customer. Bags use 1, half, or a name you type. Stock above is in bag units (half bag = 0.5).</p>
+        <p class="muted admin-upload-hint">Each row is one portion or bag the customer can choose. Stock above counts bags: a 3 kg portion uses 3 ÷ bag size (0.2 bags from a 15 kg bag), and a half bag uses 0.5.</p>
+        <label class="admin-bag-size">
+          Bag size (kg)
+          <input name="bag_size_kg" type="number" min="0" step="0.001" inputmode="decimal" placeholder="e.g. 15" value="{{if gt .BagSizeKg 0.0}}{{printf "%g" .BagSizeKg}}{{end}}">
+          <small class="muted admin-upload-hint">How many kg one full bag holds. Customers can buy a 3 kg, 5 kg or 10 kg portion from that bag.</small>
+        </label>
         <div class="admin-variant-rows" data-variant-rows="weight">
           {{range .Weights}}
           <div class="admin-variant-row admin-weight-row">
             <label>
               Sold as
               <select name="weight_kind" data-weight-kind>
-                <option value="kg" {{if not .SoldAsBag}}selected{{end}}>Kilograms (kg)</option>
-                <option value="bag" {{if .SoldAsBag}}selected{{end}}>Bags</option>
+                <option value="kg" {{if not .SoldAsBag}}selected{{end}}>Weight in kg</option>
+                <option value="bag" {{if .SoldAsBag}}selected{{end}}>Bag name</option>
               </select>
             </label>
             <div class="admin-weight-bag" data-weight-bag-fields{{if not .SoldAsBag}} hidden{{end}}>
               <label>
-                Pack name
+                Bag name
                 <select name="weight_bag" data-weight-bag>
                   <option value="1 bag" {{if eq .BagPreset "1 bag"}}selected{{end}}>1 bag</option>
                   <option value="Half bag" {{if eq .BagPreset "Half bag"}}selected{{end}}>Half bag</option>
@@ -126,7 +147,7 @@
                 </select>
               </label>
               <label{{if ne .BagPreset "__custom__"}} hidden{{end}} data-weight-custom-wrap>
-                Your pack name
+                Your bag name
                 <input name="weight_label" data-weight-label maxlength="40" placeholder="e.g. 2 bags" value="{{if eq .BagPreset "__custom__"}}{{.Label}}{{end}}">
               </label>
             </div>
@@ -317,13 +338,13 @@
           <label>
             Sold as
             <select name="weight_kind" data-weight-kind>
-              <option value="kg" selected>Kilograms (kg)</option>
-              <option value="bag">Bags</option>
+              <option value="kg" selected>Weight in kg</option>
+              <option value="bag">Bag name</option>
             </select>
           </label>
           <div class="admin-weight-bag" data-weight-bag-fields hidden>
             <label>
-              Pack name
+              Bag name
               <select name="weight_bag" data-weight-bag>
                 <option value="1 bag" selected>1 bag</option>
                 <option value="Half bag">Half bag</option>
@@ -332,7 +353,7 @@
               </select>
             </label>
             <label hidden data-weight-custom-wrap>
-              Your pack name
+              Your bag name
               <input name="weight_label" data-weight-label maxlength="40" placeholder="e.g. 2 bags">
             </label>
           </div>

@@ -9,8 +9,8 @@
     </div>
     <div class="admin-mobile-card-body">
       <h3>{{.Name}} {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}</h3>
-      <p class="muted">{{categoryLabel .Category}}{{if .VolumeML}} · {{.VolumeML}} ml{{end}}{{if and (eq (printf "%s" .Category) "CAGES") .Size}} · {{.Size}}{{end}} · {{money .Price}}</p>
-      <p><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span> · Stock {{if .HasWeights}}{{printf "%g kg" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}</p>
+      <p class="muted">{{categoryLabel .Category}}{{if .VolumeML}} · {{.VolumeML}} ml{{end}}{{if and (eq (printf "%s" .Category) "CAGES") .Size}} · {{.Size}}{{end}} · {{money .Price}}{{if .HasDiscount}} <span class="pill pill-sale">−{{.DiscountPercent}}%</span>{{end}}</p>
+      <p><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span> · Stock {{.StockSummary}}</p>
       <div class="admin-mobile-actions">
         <a class="admin-btn" href="/admin/products/{{.ID}}/edit">Edit</a>
         <form method="post" action="/admin/products/{{.ID}}/delete" onsubmit="return confirm('Delete {{.Name}}?');">
@@ -38,8 +38,8 @@
           {{if .Featured}}<span class="pill pill-yellow">Featured</span>{{end}}
         </td>
         <td>{{categoryLabel .Category}}{{if .VolumeML}} · {{.VolumeML}} ml{{end}}{{if and (eq (printf "%s" .Category) "CAGES") .Size}} · {{.Size}}{{end}}</td>
-        <td>{{money .Price}}</td>
-        <td>{{if .HasWeights}}{{printf "%g kg" .WeightStockKg}}{{else}}{{.Quantity}}{{end}}</td>
+        <td>{{money .Price}}{{if .HasDiscount}}<br><small class="muted">Sale {{money .SalePrice}}</small>{{end}}</td>
+        <td>{{.StockSummary}}</td>
         <td><span class="pill {{if eq .ProductStatus "AVAILABLE"}}pill-ok{{else}}pill-oos{{end}}">{{stockLabel .ProductStatus}}</span></td>
         <td class="actions">
           <a href="/admin/products/{{.ID}}/edit">Edit</a>
