@@ -1,0 +1,57 @@
+{{define "shop-filters.html"}}
+{{if .AvailabilityFacets}}
+<div class="shop-filter-row" aria-label="Filter by availability">
+  <span class="shop-filter-label">Availability</span>
+  {{range .AvailabilityFacets}}
+  {{if or .Active (gt .Count 0)}}
+  <a class="shop-filter-chip{{if .Active}} is-active{{end}}"
+     href="{{availabilityQuery $.Filter .Value}}"
+     hx-get="{{availabilityQuery $.Filter .Value}}"
+     hx-target="#product-grid-wrap"
+     hx-swap="innerHTML"
+     hx-push-url="true"
+     hx-indicator="#shop-loading">{{.Label}} <span class="shop-filter-count">({{.Count}})</span></a>
+  {{else}}
+  <span class="shop-filter-chip is-empty">{{.Label}} <span class="shop-filter-count">(0)</span></span>
+  {{end}}
+  {{end}}
+  {{if $.Filter.Availability}}
+  <a class="shop-filter-clear"
+     href="{{availabilityClearQuery $.Filter}}"
+     hx-get="{{availabilityClearQuery $.Filter}}"
+     hx-target="#product-grid-wrap"
+     hx-swap="innerHTML"
+     hx-push-url="true"
+     hx-indicator="#shop-loading">Clear availability</a>
+  {{end}}
+</div>
+{{end}}
+
+{{if .WeightFacets}}
+<div class="shop-filter-row" aria-label="Filter by weight">
+  <span class="shop-filter-label">Weight range</span>
+  {{range .WeightFacets}}
+  {{if or .Active (gt .Count 0)}}
+  <a class="shop-filter-chip{{if .Active}} is-active{{end}}"
+     href="{{weightQuery $.Filter .Min .Max}}"
+     hx-get="{{weightQuery $.Filter .Min .Max}}"
+     hx-target="#product-grid-wrap"
+     hx-swap="innerHTML"
+     hx-push-url="true"
+     hx-indicator="#shop-loading">{{.Label}} <span class="shop-filter-count">({{.Count}})</span></a>
+  {{else}}
+  <span class="shop-filter-chip is-empty">{{.Label}} <span class="shop-filter-count">(0)</span></span>
+  {{end}}
+  {{end}}
+  {{if or $.Filter.MinWeightKg $.Filter.MaxWeightKg}}
+  <a class="shop-filter-clear"
+     href="{{weightClearQuery $.Filter}}"
+     hx-get="{{weightClearQuery $.Filter}}"
+     hx-target="#product-grid-wrap"
+     hx-swap="innerHTML"
+     hx-push-url="true"
+     hx-indicator="#shop-loading">Clear weight</a>
+  {{end}}
+</div>
+{{end}}
+{{end}}
