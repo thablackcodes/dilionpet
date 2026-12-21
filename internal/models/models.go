@@ -1,6 +1,8 @@
 package models
 
 import (
+	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -283,6 +285,10 @@ type ProductPack struct {
 	ProductID string
 	Cans      int
 	Price     float64
+	// SavePercent and BestValue are filled in for the product page so the
+	// picker can highlight the bundle that saves the most per unit.
+	SavePercent int
+	BestValue   bool
 }
 
 // PerCan returns the effective price of one unit inside the pack.
@@ -319,6 +325,16 @@ func (w ProductWeight) DisplayLabel() string {
 // instead of a plain kg size.
 func (w ProductWeight) SoldAsBag() bool {
 	return strings.TrimSpace(w.Label) != ""
+}
+
+// StockKg is how much dry-food stock one of these options uses, in kg. A
+// plain kg option is its own size. A named bag ("Half bag", "1 bag") is a
+// fraction of a full bag, so it needs the product's bag size.
+func (w ProductWeight) StockKg(bagSizeKg float64) float64 {
+	if label := strings.TrimSpace(w.Label); label != "" && bagSizeKg > 0 {
+		return BagStockUnits(label) * bagSizeKg
+	}
+	return w.Kg
 }
 
 // BagPreset is the admin dropdown value that matches a stored pack name.
@@ -358,6 +374,16 @@ func BagStockUnits(label string) float64 {
 		return 1
 	}
 	return n
+}
+
+// StockKgForWeight is the kg a weight option removes from stock. Named bags
+// are a fraction of the product's bag size; plain kg options are their size.
+func StockKgForWeight(label string, kg, bagSizeKg float64) float64 {
+	label = strings.TrimSpace(label)
+	if label != "" && bagSizeKg > 0 {
+		return BagStockUnits(label) * bagSizeKg
+	}
+	return kg
 }
 
 type ProductSize struct {
@@ -504,28 +530,54 @@ type Product struct {
 	ExtraChoices  []ExtraChoice
 	ProductStatus ProductStatus
 	Price         float64
-	Quantity      int
-	WeightStockKg float64
-	Category      PetCategory
-	PerKg         bool            // sold by weight; price is per kilogram
-	ImageURL      string          // primary / thumbnail image
-	Images        []ProductImage  // full gallery, ordered
-	Packs         []ProductPack   // optional multi-unit packs
-	Weights       []ProductWeight // optional weight options (kg)
-	HasPacks      bool            // true when the product has packs
-	HasWeights    bool            // true when the product has weight options
-	InStock       bool            // true when at least one sellable unit can be fulfilled
-	MinWeightKg   float64         // smallest configured weight option
-	MinPackPerCan float64         // cheapest pack price ÷ units; 0 when no packs
-	Featured      bool
-	CreatedAt     time.Time
-	RatingAvg     float64 // 0 when no ratings yet
-	RatingCount   int
-	MyRating      int // current guest session's stars, 0 if none
+	// DiscountPercent is the shop-wide sale percentage for this product
+	// (0–90). The stored price stays the list price; Discounted and SalePrice
+	// apply the reduction at display and checkout time.
+	DiscountPercent int
+	Quantity        int
+	WeightStockKg   float64
+	BagSizeKg       float64 // kg in one bag of dry food; 0 = not set
+	PiecesPerPack   int     // pieces (tins) in one pack of canned food; 0 = not set
+	Category        PetCategory
+	PerKg           bool            // sold by weight; price is per kilogram
+	ImageURL        string          // primary / thumbnail image
+	Images          []ProductImage  // full gallery, ordered
+	Packs           []ProductPack   // optional multi-unit packs
+	Weights         []ProductWeight // optional weight options (kg)
+	HasPacks        bool            // true when the product has packs
+	HasWeights      bool            // true when the product has weight options
+	InStock         bool            // true when at least one sellable unit can be fulfilled
+	MinWeightKg     float64         // smallest configured weight option
+	MinPackPerCan   float64         // cheapest pack price ÷ units; 0 when no packs
+	Featured        bool
+	CreatedAt       time.Time
+	RatingAvg       float64 // 0 when no ratings yet
+	RatingCount     int
+	MyRating        int // current guest session's stars, 0 if none
 }
 
 func (p Product) IsNew() bool {
 	return !p.CreatedAt.IsZero() && time.Since(p.CreatedAt) < 21*24*time.Hour
+}
+
+// HasDiscount reports whether the product is on sale.
+func (p Product) HasDiscount() bool {
+	return p.DiscountPercent > 0
+}
+
+// Discounted returns price after the product's percentage discount, rounded
+// to whole naira like the rest of the shop. Prices that are not positive are
+// returned unchanged so "no price yet" stays 0.
+func (p Product) Discounted(price float64) float64 {
+	if p.DiscountPercent <= 0 || price <= 0 {
+		return price
+	}
+	return math.Round(price * float64(100-p.DiscountPercent) / 100)
+}
+
+// SalePrice is the product's base price after its discount.
+func (p Product) SalePrice() float64 {
+	return p.Discounted(p.Price)
 }
 
 // PackUnit is the single-unit name used by the pack picker ("can", "piece").
@@ -546,18 +598,67 @@ func (p Product) ExtraValues(name string) []string {
 	return nil
 }
 
-// WeightStockIsBags is true when every pack is named as a bag, so stock is
-// counted in bag units (1 bag = 1, half bag = 0.5) rather than kilograms.
-func (p Product) WeightStockIsBags() bool {
-	if len(p.Weights) == 0 {
-		return false
+// hasWeightOptions is true when the product is sold in bag sizes. The
+// loaded Weights slice is not always present (list pages), so HasWeights
+// from the query is the reliable signal.
+func (p Product) hasWeightOptions() bool {
+	return p.HasWeights || len(p.Weights) > 0
+}
+
+// BagStock is the dry-food stock in full bags. Without a bag size the stored
+// kg is all we know, so it is returned as is.
+func (p Product) BagStock() float64 {
+	if p.BagSizeKg > 0 {
+		return p.WeightStockKg / p.BagSizeKg
 	}
-	for _, w := range p.Weights {
-		if !w.SoldAsBag() {
-			return false
+	return p.WeightStockKg
+}
+
+// PackStock is the canned-food stock in packs. Stock is stored as pieces, so
+// the pack size converts it back; without one the stored count is returned.
+func (p Product) PackStock() float64 {
+	if p.Category.SupportsCans() && p.PiecesPerPack > 0 {
+		return float64(p.Quantity) / float64(p.PiecesPerPack)
+	}
+	return float64(p.Quantity)
+}
+
+// StockSummary is the admin-facing stock line with the stored count and, when
+// the bag or pack size is known, the equivalent in bags or packs. The
+// storefront only ever shows in stock / out of stock.
+func (p Product) StockSummary() string {
+	switch {
+	case p.hasWeightOptions():
+		out := formatStockCount(p.WeightStockKg) + " kg"
+		if p.BagSizeKg > 0 {
+			out += " (" + formatStockCount(p.BagStock()) + " bags)"
 		}
+		return out
+	case p.Category.SupportsCans():
+		out := formatStockCount(float64(p.Quantity)) + " pieces"
+		if p.PiecesPerPack > 0 {
+			out += " (" + formatStockCount(p.PackStock()) + " packs)"
+		}
+		return out
+	case p.HasPacks:
+		return formatStockCount(float64(p.Quantity)) + " pieces"
+	case p.PerKg:
+		return formatStockCount(float64(p.Quantity)) + " kg"
+	default:
+		return formatStockCount(float64(p.Quantity))
 	}
-	return true
+}
+
+// formatStockCount keeps at most two decimals and drops trailing zeroes, so
+// 4.1666 packs reads as "4.17" and 15 bags as "15".
+func formatStockCount(n float64) string {
+	s := strconv.FormatFloat(n, 'f', 2, 64)
+	s = strings.TrimRight(s, "0")
+	s = strings.TrimRight(s, ".")
+	if s == "" || s == "-0" {
+		return "0"
+	}
+	return s
 }
 
 type Cart struct {
@@ -597,7 +698,7 @@ func (i CartItem) LineTotal() float64 {
 	if i.Product == nil {
 		return 0
 	}
-	return float64(i.Quantity) * i.Product.Price
+	return float64(i.Quantity) * i.Product.SalePrice()
 }
 
 type Order struct {
@@ -614,6 +715,42 @@ type Order struct {
 	PaymentReported bool
 	PlacedAt        time.Time
 	Items           []OrderItem
+}
+
+// AgeLabel is a short human duration since the order was placed, e.g.
+// "18m", "3h 20m" or "2d 4h".
+func (o Order) AgeLabel() string {
+	if o.PlacedAt.IsZero() {
+		return ""
+	}
+	d := time.Since(o.PlacedAt)
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		h, m := int(d.Hours()), int(d.Minutes())%60
+		if m == 0 {
+			return fmt.Sprintf("%dh", h)
+		}
+		return fmt.Sprintf("%dh %dm", h, m)
+	default:
+		days, h := int(d.Hours())/24, int(d.Hours())%24
+		if h == 0 {
+			return fmt.Sprintf("%dd", days)
+		}
+		return fmt.Sprintf("%dd %dh", days, h)
+	}
+}
+
+// IsStalePending marks orders that have sat pending for over a day, so the
+// admin list can call attention to them before they are deleted.
+func (o Order) IsStalePending() bool {
+	return o.Status == OrderPending && !o.PlacedAt.IsZero() && time.Since(o.PlacedAt) > 24*time.Hour
 }
 
 type OrderItem struct {
@@ -684,8 +821,50 @@ type ProductFilter struct {
 	Search          string
 	MinPrice        *float64
 	MaxPrice        *float64
+	MinWeightKg     *float64
+	MaxWeightKg     *float64
+	Availability    string // "in_stock", "out_of_stock", or "" for all
 	Page            int
 	PerPage         int
+}
+
+// WeightFacet is one weight-range choice in the shop filter, with the number
+// of products that fall in it. Max 0 means "and up".
+type WeightFacet struct {
+	Label  string
+	Min    float64
+	Max    float64
+	Count  int
+	Active bool
+}
+
+// WeightFacets are the ranges shoppers can filter by, matching how dry food
+// and other weighted products are sized.
+func WeightFacets() []WeightFacet {
+	return []WeightFacet{
+		{Label: "Under 100 g", Max: 0.1},
+		{Label: "100 g – 500 g", Min: 0.1, Max: 0.5},
+		{Label: "500 g – 2 kg", Min: 0.5, Max: 2},
+		{Label: "2 – 5 kg", Min: 2, Max: 5},
+		{Label: "5 – 15 kg", Min: 5, Max: 15},
+		{Label: "15 kg & up", Min: 15},
+	}
+}
+
+// AvailabilityFacet is one availability choice in the shop filter.
+type AvailabilityFacet struct {
+	Label  string // "In stock" / "Out of stock"
+	Value  string // "in_stock" / "out_of_stock"
+	Count  int
+	Active bool
+}
+
+// AvailabilityFacets are the availability choices shoppers can filter by.
+func AvailabilityFacets() []AvailabilityFacet {
+	return []AvailabilityFacet{
+		{Label: "In stock", Value: "in_stock"},
+		{Label: "Out of stock", Value: "out_of_stock"},
+	}
 }
 
 // ShopGroup is a shopper-facing aisle that can cover several product categories.
@@ -939,8 +1118,8 @@ func (c ContactInfo) Store(slug string) (StoreLocation, bool) {
 func DefaultContact() ContactInfo {
 	return ContactInfo{
 		Email:        "Dillonpetkennelandstore@gmail.com",
-		WhatsApp:     "07087701706",
-		WhatsAppLink: "https://wa.me/2347087701706",
+		WhatsApp:     "09159945611",
+		WhatsAppLink: "https://wa.me/2349159945611",
 		Locations: []StoreLocation{
 			{
 				Name:    "Mayfair",
