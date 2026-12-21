@@ -1,0 +1,61 @@
+{{define "admin-categories.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main">
+  <div class="admin-row-head">
+    <h1>Categories <span class="muted">({{len .CategoryList}})</span></h1>
+    <a class="admin-btn" href="/admin/categories/new">Add category</a>
+  </div>
+  {{if .Flash}}<p class="admin-flash" role="status">{{.Flash}}</p>{{end}}
+  <p class="muted">Create a category here, choose the shop section customers find it in, and turn on the options its products need. Products can then be added from the Products page.</p>
+
+  <div class="admin-card-list">
+    {{range .CategoryList}}
+    <article class="admin-mobile-card">
+      <div class="admin-mobile-card-body">
+        <h3>{{.Label}}</h3>
+        <p class="muted">{{shopGroupLabel .Group}} · {{.Products}} product{{if ne .Products 1}}s{{end}}</p>
+        <p>{{if .Options.Labels}}{{range $i, $l := .Options.Labels}}{{if $i}} · {{end}}{{$l}}{{end}}{{else}}No options{{end}}</p>
+        <div class="admin-mobile-actions">
+          <a class="admin-btn" href="/admin/categories/{{.Token}}/edit">Edit</a>
+          <form method="post" action="/admin/categories/{{.Token}}/delete" onsubmit="return confirm('Delete {{.Label}}?');">
+            <button type="submit" class="admin-btn admin-btn-ghost admin-btn-danger">Delete</button>
+          </form>
+        </div>
+      </div>
+    </article>
+    {{else}}
+    <p class="muted">No custom categories yet. Add one above.</p>
+    {{end}}
+  </div>
+
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr><th>Category</th><th>Shop section</th><th>Options</th><th>Products</th><th></th></tr>
+      </thead>
+      <tbody>
+        {{range .CategoryList}}
+        <tr>
+          <td><strong>{{.Label}}</strong><br><span class="muted">{{.Token}}</span></td>
+          <td>{{shopGroupLabel .Group}}</td>
+          <td>{{if .Options.Labels}}{{range $i, $l := .Options.Labels}}{{if $i}} · {{end}}{{$l}}{{end}}{{else}}<span class="muted">None</span>{{end}}</td>
+          <td>{{.Products}}</td>
+          <td class="actions">
+            <a href="/admin/categories/{{.Token}}/edit">Edit</a>
+            <form method="post" action="/admin/categories/{{.Token}}/delete" onsubmit="return confirm('Delete {{.Label}}?');">
+              <button type="submit" class="linkish">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="5" class="muted">No custom categories yet. Add one above.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <p class="muted" style="margin-top:1rem">Built-in categories (Food, Toys, Cages, and so on) are fixed. Edit their options from a product in that category.</p>
+</main>
+{{template "admin-shell-end" .}}
+{{end}}
