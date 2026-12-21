@@ -378,12 +378,21 @@
     const next = stage.querySelector("[data-gallery-next]");
     if (!root || !main) return;
     const thumbs = [...root.querySelectorAll("[data-gallery-thumb]")];
+    const counter = stage.querySelector("[data-gallery-count]");
     if (thumbs.length < 2) return;
+    // Warm the browser cache so clicking a thumbnail swaps instantly instead
+    // of waiting for the full-size photo to download.
+    thumbs.forEach((thumb) => {
+      if (!thumb.dataset.src) return;
+      const img = new Image();
+      img.src = thumb.dataset.src;
+    });
     let index = 0;
     const show = (i) => {
       index = (i + thumbs.length) % thumbs.length;
       main.src = thumbs[index].dataset.src;
       thumbs.forEach((t, ti) => t.classList.toggle("is-active", ti === index));
+      if (counter) counter.textContent = `${index + 1} / ${thumbs.length}`;
     };
     prev?.addEventListener("click", () => show(index - 1));
     next?.addEventListener("click", () => show(index + 1));
@@ -393,6 +402,31 @@
         if (e.key === "ArrowLeft") show(index - 1);
         if (e.key === "ArrowRight") show(index + 1);
       }
+    });
+  });
+
+  document.querySelectorAll("[data-copy-link]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const value = btn.dataset.copyLink || window.location.href;
+      const original = btn.textContent;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(value);
+        } else {
+          const field = document.createElement("textarea");
+          field.value = value;
+          field.setAttribute("readonly", "");
+          field.style.cssText = "position:fixed;opacity:0";
+          document.body.appendChild(field);
+          field.select();
+          document.execCommand("copy");
+          field.remove();
+        }
+        btn.textContent = "Copied!";
+      } catch {
+        btn.textContent = "Copy failed";
+      }
+      setTimeout(() => { btn.textContent = original; }, 1600);
     });
   });
 
