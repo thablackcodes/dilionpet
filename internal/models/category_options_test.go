@@ -164,6 +164,46 @@ func TestOrderItemDisplayPack(t *testing.T) {
 	}
 }
 
+func TestProductWeightStockKg(t *testing.T) {
+	plain := ProductWeight{Kg: 3}
+	if got := plain.StockKg(15); got != 3 {
+		t.Fatalf("3 kg portion = %g kg, want 3", got)
+	}
+	if got := plain.StockKg(0); got != 3 {
+		t.Fatalf("without a bag size = %g kg, want 3", got)
+	}
+	if got := (ProductWeight{Label: "Half bag", Kg: 0.5}).StockKg(15); got != 7.5 {
+		t.Fatalf("half of a 15 kg bag = %g kg, want 7.5", got)
+	}
+	if got := (ProductWeight{Label: "Half bag", Kg: 0.5}).StockKg(0); got != 0.5 {
+		t.Fatalf("half bag without a bag size = %g, want 0.5", got)
+	}
+	if got := (ProductWeight{Label: "2 bags", Kg: 2}).StockKg(15); got != 30 {
+		t.Fatalf("2 bags of 15 kg = %g kg, want 30", got)
+	}
+}
+
+func TestProductStockSummary(t *testing.T) {
+	cases := []struct {
+		name    string
+		product Product
+		want    string
+	}{
+		{"dry food with bag size", Product{HasWeights: true, WeightStockKg: 1000, BagSizeKg: 15, Category: CategoryDryFood}, "1000 kg (66.67 bags)"},
+		{"dry food without bag size", Product{HasWeights: true, WeightStockKg: 15, Category: CategoryDryFood}, "15 kg"},
+		{"canned with pack size", Product{Category: CategoryCannedFood, Quantity: 48, PiecesPerPack: 12}, "48 pieces (4 packs)"},
+		{"canned without pack size", Product{Category: CategoryCannedFood, Quantity: 48}, "48 pieces"},
+		{"tablet pieces", Product{Category: PetCategory("TABLET"), HasPacks: true, Quantity: 40}, "40 pieces"},
+		{"loose kg", Product{Category: CategoryFood, PerKg: true, Quantity: 5}, "5 kg"},
+		{"plain count", Product{Quantity: 12}, "12"},
+	}
+	for _, tc := range cases {
+		if got := tc.product.StockSummary(); got != tc.want {
+			t.Errorf("%s: StockSummary() = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestCategoryOptionsLabels(t *testing.T) {
 	labels := CategoryOptions{Cans: true, Extras: []string{"Material"}}.Labels()
 	if len(labels) != 2 || labels[0] != "Pieces & packs" || labels[1] != "Material" {
