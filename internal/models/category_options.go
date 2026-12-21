@@ -13,7 +13,7 @@ type CategoryOptions struct {
 	Sizes   bool // sizes with their own price and stock (M/L/XL, 1 bag, 3 mm)
 	Colors  bool // colour choices such as Red, Blue, Black
 	Weights bool // bag / weight options priced per kg (1 kg, 7.5 kg, 15 kg)
-	Cans    bool // multi-can packs with their own price (6-can pack)
+	Cans    bool // multi-unit packs with their own price (6-can or 10-piece pack)
 	Flavors bool // flavour choices such as Chicken, Beef, Tuna
 	Volume  bool // bottle sizes in ml, each with its own price and stock
 	// Extras are named choice lists the admin added (Material, Scent).
@@ -76,6 +76,31 @@ func SameStored(a, b CategoryOptions) bool {
 // ExtrasAttr is the category dropdown dataset for custom option names.
 func (o CategoryOptions) ExtrasAttr() string {
 	return strings.Join(o.Extras, "||")
+}
+
+// Labels lists the option sets turned on for a category, for admin summaries.
+func (o CategoryOptions) Labels() []string {
+	var out []string
+	if o.Sizes {
+		out = append(out, "Sizes")
+	}
+	if o.Colors {
+		out = append(out, "Colours")
+	}
+	if o.Flavors {
+		out = append(out, "Flavours")
+	}
+	if o.Volume {
+		out = append(out, "Volume")
+	}
+	if o.Weights {
+		out = append(out, "Bags / kg")
+	}
+	if o.Cans {
+		out = append(out, "Pieces & packs")
+	}
+	out = append(out, o.Extras...)
+	return out
 }
 
 // ResolveCategoryOptions merges the admin's stored flags over the built-in
