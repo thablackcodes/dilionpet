@@ -56,36 +56,38 @@ type Handlers struct {
 }
 
 type pageData struct {
-	Title           string
-	ActiveNav       string
-	CartCount       int
-	Cart            *models.Cart
-	Products        []models.Product
-	Product         *models.Product
-	Order           *models.Order
-	Filter          models.ProductFilter
-	ShopGroup       models.ShopGroup
-	Featured        []models.Product
-	Categories      []models.PetCategory
-	Total           int
-	TotalPages      int
-	FromItem        int
-	ToItem          int
-	Flash           string
-	Error           string
-	FormName        string
-	FormEmail       string
-	FormPhone       string
-	FormAddress     string
-	ClearCart       bool
-	Orders          []models.Order
-	Testimonials    []models.Testimonial
-	TransferAccount models.TransferAccount
-	Contact         models.ContactInfo
-	Stores          []models.StoreLocation
-	Store           models.StoreLocation
-	Related         []models.Product
-	Year            int
+	Title              string
+	ActiveNav          string
+	CartCount          int
+	Cart               *models.Cart
+	Products           []models.Product
+	Product            *models.Product
+	Order              *models.Order
+	Filter             models.ProductFilter
+	WeightFacets       []models.WeightFacet
+	AvailabilityFacets []models.AvailabilityFacet
+	ShopGroup          models.ShopGroup
+	Featured           []models.Product
+	Categories         []models.PetCategory
+	Total              int
+	TotalPages         int
+	FromItem           int
+	ToItem             int
+	Flash              string
+	Error              string
+	FormName           string
+	FormEmail          string
+	FormPhone          string
+	FormAddress        string
+	ClearCart          bool
+	Orders             []models.Order
+	Testimonials       []models.Testimonial
+	TransferAccount    models.TransferAccount
+	Contact            models.ContactInfo
+	Stores             []models.StoreLocation
+	Store              models.StoreLocation
+	Related            []models.Product
+	Year               int
 
 	// SEO metadata. Handlers may override any of these; render fills the rest.
 	Description        string
@@ -130,7 +132,7 @@ func (h *Handlers) baseURL(r *http.Request) string {
 // under several URLs.
 func canonicalURL(base string, r *http.Request) string {
 	query := url.Values{}
-	for _, key := range []string{"group", "category", "q", "page"} {
+	for _, key := range []string{"group", "category", "q", "page", "min_price", "max_price", "min_weight", "max_weight", "availability"} {
 		if value := strings.TrimSpace(r.URL.Query().Get(key)); value != "" {
 			query.Set(key, value)
 		}
@@ -263,6 +265,35 @@ func roundMoney(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
+// annotatePackValue marks the cheapest per-unit bundle and how much each pack
+// saves against buying single units, so the picker can show "Best value" and
+// "Save N%" badges.
+func annotatePackValue(packs []models.ProductPack, unitPrice float64) {
+	if len(packs) == 0 || unitPrice <= 0 {
+		return
+	}
+	best := 0.0
+	for _, pack := range packs {
+		per := pack.PerCan()
+		if per <= 0 || per >= unitPrice {
+			continue
+		}
+		if best == 0 || per < best {
+			best = per
+		}
+	}
+	for i := range packs {
+		per := packs[i].PerCan()
+		if per <= 0 || per >= unitPrice {
+			continue
+		}
+		packs[i].SavePercent = int(math.Round((1 - per/unitPrice) * 100))
+		if best > 0 && math.Abs(per-best) < 0.01 {
+			packs[i].BestValue = true
+		}
+	}
+}
+
 // truncateText collapses whitespace and cuts text to a meta-description length
 // without splitting a multi-byte character.
 func truncateText(s string, limit int) string {
@@ -321,18 +352,18 @@ func productJSONLD(base, canonical string, p *models.Product) template.JS {
 		addImage(img.ImageURL)
 	}
 
-	prices := []float64{p.Price}
+	prices := []float64{p.SalePrice()}
 	for _, size := range p.Sizes {
-		prices = append(prices, size.Price)
+		prices = append(prices, p.Discounted(size.Price))
 	}
 	for _, vol := range p.Volumes {
-		prices = append(prices, vol.Price)
+		prices = append(prices, p.Discounted(vol.Price))
 	}
 	for _, pack := range p.Packs {
-		prices = append(prices, pack.Price)
+		prices = append(prices, p.Discounted(pack.Price))
 	}
 	for _, weight := range p.Weights {
-		prices = append(prices, weight.Price)
+		prices = append(prices, p.Discounted(weight.Price))
 	}
 	low, high := prices[0], prices[0]
 	for _, price := range prices[1:] {
@@ -509,6 +540,36 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		},
 		"shopQuery": func(f models.ProductFilter, page int) string {
 			return buildShopQuery(f, page)
+		},
+		"weightQuery": func(f models.ProductFilter, min, max float64) string {
+			if min > 0 {
+				f.MinWeightKg = &min
+			} else {
+				f.MinWeightKg = nil
+			}
+			if max > 0 {
+				f.MaxWeightKg = &max
+			} else {
+				f.MaxWeightKg = nil
+			}
+			return buildShopQuery(f, 1)
+		},
+		"weightClearQuery": func(f models.ProductFilter) string {
+			f.MinWeightKg, f.MaxWeightKg = nil, nil
+			return buildShopQuery(f, 1)
+		},
+		"availabilityQuery": func(f models.ProductFilter, value string) string {
+			f.Availability = value
+			return buildShopQuery(f, 1)
+		},
+		"availabilityClearQuery": func(f models.ProductFilter) string {
+			f.Availability = ""
+			return buildShopQuery(f, 1)
+		},
+		// waLink builds a WhatsApp chat link with a pre-filled message so any
+		// template (even ones that only receive a product) can offer help.
+		"waLink": func(msg string) string {
+			return models.DefaultContact().WhatsAppLink + "?text=" + url.QueryEscape(msg)
 		},
 		"adminProductQuery": func(f models.ProductFilter, page int) string {
 			return buildAdminProductQuery(f, page)
@@ -1022,6 +1083,38 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}
+	weightFacets, err := h.Products.WeightFacets(r.Context(), f)
+	if err != nil {
+		h.Logger.Error("weight facets", "err", err)
+		weightFacets = nil
+	}
+	// Show every range once at least one weighted product exists, so the
+	// choices do not jump around; empty ranges render disabled.
+	hasWeighted := false
+	for _, facet := range weightFacets {
+		if facet.Count > 0 {
+			hasWeighted = true
+			break
+		}
+	}
+	if !hasWeighted {
+		weightFacets = nil
+	}
+	availabilityFacets, err := h.Products.AvailabilityFacets(r.Context(), f)
+	if err != nil {
+		h.Logger.Error("availability facets", "err", err)
+		availabilityFacets = nil
+	}
+	hasAvailable := false
+	for _, facet := range availabilityFacets {
+		if facet.Count > 0 {
+			hasAvailable = true
+			break
+		}
+	}
+	if !hasAvailable {
+		availabilityFacets = nil
+	}
 	page := pagination.Page{Number: f.Page, Limit: f.PerPage}.Clamp(total)
 	if page.Number != f.Page {
 		f.Page = page.Number
@@ -1061,17 +1154,19 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := pageData{
-		Title:       title + " — DPK Petstore",
-		Description: description,
-		ActiveNav:   "shop",
-		Products:    products,
-		Filter:      f,
-		ShopGroup:   group,
-		Featured:    featured,
-		Total:       total,
-		TotalPages:  page.TotalPages(total),
-		FromItem:    from,
-		ToItem:      to,
+		Title:              title + " — DPK Petstore",
+		Description:        description,
+		ActiveNav:          "shop",
+		Products:           products,
+		Filter:             f,
+		WeightFacets:       weightFacets,
+		AvailabilityFacets: availabilityFacets,
+		ShopGroup:          group,
+		Featured:           featured,
+		Total:              total,
+		TotalPages:         page.TotalPages(total),
+		FromItem:           from,
+		ToItem:             to,
 		// Internal search results are useful to shoppers but thin for Google;
 		// keep them out of the index and let the real category pages rank.
 		NoIndex: f.Search != "",
@@ -1123,6 +1218,7 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.Logger.Error("product packs", "err", err)
 	} else {
+		annotatePackValue(packs, p.SalePrice())
 		p.Packs = packs
 	}
 	weights, err := h.Products.Weights(r.Context(), id)
@@ -1131,7 +1227,7 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 	} else {
 		selected := false
 		for i := range weights {
-			weights[i].Available = p.ProductStatus == models.StatusAvailable && p.WeightStockKg >= weights[i].Kg
+			weights[i].Available = p.ProductStatus == models.StatusAvailable && p.WeightStockKg >= weights[i].StockKg(p.BagSizeKg)
 			weights[i].Selected = weights[i].Available && !selected
 			selected = selected || weights[i].Selected
 		}
@@ -1249,9 +1345,16 @@ func (h *Handlers) PetTips(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) CartPage(w http.ResponseWriter, r *http.Request) {
+	// Recommendations under the cart keep an empty cart from being a dead end.
+	featured, err := h.Products.Featured(r.Context(), 4)
+	if err != nil {
+		h.Logger.Error("cart recommendations", "err", err)
+		featured = nil
+	}
 	h.render(w, r, "cart.html", pageData{
 		Title:     "Cart — DPK Petstore",
 		ActiveNav: "cart",
+		Products:  featured,
 	})
 }
 
@@ -1474,6 +1577,19 @@ func parseFilter(r *http.Request) models.ProductFilter {
 			f.MaxPrice = &v
 		}
 	}
+	if min := q.Get("min_weight"); min != "" {
+		if v, err := strconv.ParseFloat(min, 64); err == nil && v >= 0 {
+			f.MinWeightKg = &v
+		}
+	}
+	if max := q.Get("max_weight"); max != "" {
+		if v, err := strconv.ParseFloat(max, 64); err == nil && v > 0 {
+			f.MaxWeightKg = &v
+		}
+	}
+	if v := q.Get("availability"); v == "in_stock" || v == "out_of_stock" {
+		f.Availability = v
+	}
 	return f
 }
 
@@ -1495,6 +1611,15 @@ func buildShopQuery(f models.ProductFilter, page int) string {
 	}
 	if f.MaxPrice != nil {
 		q.Set("max_price", strconv.FormatFloat(*f.MaxPrice, 'f', 0, 64))
+	}
+	if f.MinWeightKg != nil {
+		q.Set("min_weight", strconv.FormatFloat(*f.MinWeightKg, 'g', -1, 64))
+	}
+	if f.MaxWeightKg != nil {
+		q.Set("max_weight", strconv.FormatFloat(*f.MaxWeightKg, 'g', -1, 64))
+	}
+	if f.Availability != "" {
+		q.Set("availability", f.Availability)
 	}
 	if f.PerPage != 15 && f.PerPage > 0 {
 		q.Set("per_page", strconv.Itoa(f.PerPage))
