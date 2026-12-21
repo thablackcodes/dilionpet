@@ -134,6 +134,43 @@ func TestOrderItemDisplayWeight(t *testing.T) {
 	}
 }
 
+func TestPackUnitByCategory(t *testing.T) {
+	if CategoryCannedFood.PackUnit() != "can" || CategoryCatCannedFood.PackUnitPlural() != "cans" {
+		t.Fatal("canned food should keep can wording")
+	}
+	if CategoryFood.PackUnit() != "piece" || PetCategory("TABLET").PackUnitPlural() != "pieces" {
+		t.Fatal("other categories should use piece wording")
+	}
+	product := Product{Category: PetCategory("TABLET")}
+	if product.PackUnit() != "piece" || product.PackUnitPlural() != "pieces" {
+		t.Fatalf("product pack unit = %q / %q", product.PackUnit(), product.PackUnitPlural())
+	}
+}
+
+func TestOrderItemDisplayPack(t *testing.T) {
+	tablet := OrderItem{PackCans: 10, Product: &Product{Category: PetCategory("TABLET")}}
+	if tablet.DisplayPack() != "10-piece pack" {
+		t.Fatalf("tablet pack = %q", tablet.DisplayPack())
+	}
+	cans := OrderItem{PackCans: 6, Product: &Product{Category: CategoryCannedFood}}
+	if cans.DisplayPack() != "6-can pack" {
+		t.Fatalf("canned pack = %q", cans.DisplayPack())
+	}
+	if (OrderItem{PackCans: 6}).DisplayPack() != "6-pack" {
+		t.Fatal("missing product should fall back to a generic pack name")
+	}
+	if (OrderItem{}).DisplayPack() != "" {
+		t.Fatal("single units have no pack name")
+	}
+}
+
+func TestCategoryOptionsLabels(t *testing.T) {
+	labels := CategoryOptions{Cans: true, Extras: []string{"Material"}}.Labels()
+	if len(labels) != 2 || labels[0] != "Pieces & packs" || labels[1] != "Material" {
+		t.Fatalf("labels = %v", labels)
+	}
+}
+
 func TestCategoryOptionsSizeCopy(t *testing.T) {
 	standard := CategoryOptions{Sizes: true}
 	if standard.SizeLegend() != "Product sizes" {
