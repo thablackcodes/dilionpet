@@ -185,6 +185,7 @@ func main() {
 			pr.Get("/orders/{ref}", h.AdminOrderDetail)
 			pr.Post("/orders/{ref}/status", h.AdminOrderStatus)
 			pr.Post("/orders/{ref}/payment", h.AdminOrderPayment)
+			pr.Post("/orders/{ref}/delete", h.AdminOrderDelete)
 		})
 	})
 
