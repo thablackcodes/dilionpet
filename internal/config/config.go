@@ -21,18 +21,35 @@ type ConfigStruct struct {
 	AppEnv        string `envconfig:"APP_ENV"`
 	AdminEmail    string `envconfig:"ADMIN_EMAIL" required:"true"`
 	AdminPassword string `envconfig:"ADMIN_PASSWORD" required:"true"`
+	// SiteURL is the public origin used in canonical links, sitemaps and
+	// structured data. Set it to the live domain in production.
+	SiteURL string `envconfig:"SITE_URL" default:"https://www.dilionpet.com.ng"`
+	// GoogleSiteVerification is the content value from the Search Console
+	// "HTML tag" verification method. Leave blank to omit the meta tag.
+	GoogleSiteVerification string `envconfig:"GOOGLE_SITE_VERIFICATION"`
+	// GAMeasurementID is the Google Analytics 4 measurement ID (G-XXXXXXX).
+	// Leave blank to omit the analytics snippet.
+	GAMeasurementID string `envconfig:"GA_MEASUREMENT_ID"`
+	// IndexNowKey is the Bing/Yandex instant-indexing API key. Leave blank to
+	// skip the key file and pings.
+	IndexNowKey string `envconfig:"INDEXNOW_KEY"`
 }
 
 type Config struct {
-	Port              string
-	DatabaseURL       string
-	SessionSecret     string
-	CartTTL           time.Duration
-	CookieSecure      bool
-	Env               string
-	AdminEmail        string
-	AdminPasswordHash []byte
-	AdminEnabled      bool
+	Port               string
+	DatabaseURL        string
+	SessionSecret      string
+	CartTTL            time.Duration
+	CookieSecure       bool
+	Env                string
+	AdminEmail         string
+	AdminPasswordHash  []byte
+	AdminEnabled       bool
+	SiteURL            string
+	GoogleVerification string
+	GAMeasurementID    string
+	IndexNowKey        string
+	Production         bool
 }
 
 func Load() (*Config, error) {
@@ -59,15 +76,20 @@ func Load() (*Config, error) {
 	log.Printf("configuration loaded")
 
 	return &Config{
-		Port:              values.Port,
-		DatabaseURL:       values.DatabaseURL,
-		SessionSecret:     values.SessionSecret,
-		CartTTL:           time.Duration(values.CartTTLDays) * 24 * time.Hour,
-		CookieSecure:      values.CookieSecure || strings.EqualFold(values.Env, "production"),
-		Env:               values.Env,
-		AdminEmail:        strings.TrimSpace(strings.ToLower(values.AdminEmail)),
-		AdminPasswordHash: adminPasswordHash,
-		AdminEnabled:      true,
+		Port:               values.Port,
+		DatabaseURL:        values.DatabaseURL,
+		SessionSecret:      values.SessionSecret,
+		CartTTL:            time.Duration(values.CartTTLDays) * 24 * time.Hour,
+		CookieSecure:       values.CookieSecure || strings.EqualFold(values.Env, "production"),
+		Env:                values.Env,
+		AdminEmail:         strings.TrimSpace(strings.ToLower(values.AdminEmail)),
+		AdminPasswordHash:  adminPasswordHash,
+		AdminEnabled:       true,
+		SiteURL:            strings.TrimRight(strings.TrimSpace(values.SiteURL), "/"),
+		GoogleVerification: strings.TrimSpace(values.GoogleSiteVerification),
+		GAMeasurementID:    strings.TrimSpace(values.GAMeasurementID),
+		IndexNowKey:        strings.TrimSpace(values.IndexNowKey),
+		Production:         strings.EqualFold(values.Env, "production"),
 	}, nil
 }
 
