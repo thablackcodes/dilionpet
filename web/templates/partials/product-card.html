@@ -18,9 +18,9 @@
     {{else if .VolumeML}}<p class="card-meta">{{.VolumeML}} ml</p>
     {{else if .Flavors}}<p class="card-meta">{{range $i, $f := .Flavors}}{{if lt $i 3}}{{if $i}} · {{end}}{{$f}}{{end}}{{end}}</p>
     {{else if .Colors}}<p class="card-meta">{{len .Colors}} color{{if gt (len .Colors) 1}}s{{end}}</p>
-    {{else if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="card-meta">Packs from {{money .MinPackPerCan}} / can</p>
+    {{else if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="card-meta">Packs from {{money .MinPackPerCan}} / {{.PackUnit}}</p>
     {{end}}
-    <p class="price">{{if or .HasWeights .Sizes .Volumes}}from {{end}}{{money .Price}}{{if and .HasPacks (not .Sizes)}} <span class="price-unit">/ can</span>{{else if and .PerKg (not .HasWeights)}} <span class="price-unit">/ kg</span>{{end}}</p>
+    <p class="price">{{if or .HasWeights .Sizes .Volumes}}from {{end}}{{money .Price}}{{if and .HasPacks (not .Sizes)}} <span class="price-unit">/ {{.PackUnit}}</span>{{else if and .PerKg (not .HasWeights)}} <span class="price-unit">/ kg</span>{{end}}</p>
     {{if gt .RatingCount 0}}
     <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
       <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
