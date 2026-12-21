@@ -20,12 +20,14 @@ import (
 )
 
 var (
-	ErrEmptyCart      = errors.New("cart is empty")
-	ErrTooManyItems   = errors.New("too many cart lines")
-	ErrOutOfStock     = errors.New("not enough stock")
-	ErrProductMissing = errors.New("product not found")
-	ErrPriceMismatch  = errors.New("price mismatch")
-	ErrInvalidVariant = errors.New("cart contains an invalid product option")
+	ErrEmptyCart       = errors.New("cart is empty")
+	ErrTooManyItems    = errors.New("too many cart lines")
+	ErrOutOfStock      = errors.New("not enough stock")
+	ErrProductMissing  = errors.New("product not found")
+	ErrPriceMismatch   = errors.New("price mismatch")
+	ErrInvalidVariant  = errors.New("cart contains an invalid product option")
+	ErrOrderNotFound   = errors.New("order not found")
+	ErrOrderNotPending = errors.New("only pending orders can be deleted")
 )
 
 // maxCheckoutLines bounds the work a single checkout request can trigger. The
@@ -83,7 +85,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 		volumeML    int
 		flavor      string
 		color       string
-		weightKg    float64 // 0 for a single unit, N for an N-kg option
+		weightKg    float64 // 0 for a single unit, N for an N-kg bag size
 		weightLabel string  // pack name shown at checkout ("1 bag"), may be empty
 		extras      []models.ExtraPick
 		unitPrice   float64
@@ -179,13 +181,13 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			}
 			extras = append(extras, models.ExtraPick{Name: extra.Name, Value: found})
 		}
-		unitPrice := p.Price
+		unitPrice := p.SalePrice()
 		if item.Size != "" {
 			found := false
 			for _, size := range p.Sizes {
 				if size.Label == item.Size {
 					found = true
-					unitPrice = size.Price
+					unitPrice = p.Discounted(size.Price)
 					if size.Quantity < item.Quantity {
 						return nil, ErrOutOfStock
 					}
@@ -201,7 +203,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			for _, vol := range p.Volumes {
 				if vol.ML == item.VolumeML {
 					found = true
-					unitPrice = vol.Price
+					unitPrice = p.Discounted(vol.Price)
 					if vol.Quantity < item.Quantity {
 						return nil, ErrOutOfStock
 					}
@@ -213,6 +215,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			}
 		}
 		stockUnits := 1.0
+		weightKg := 0.0
 		if item.Cans > 0 {
 			err := s.pool.QueryRow(ctx,
 				`SELECT price FROM product_packs WHERE product_id = $1 AND cans = $2`,
@@ -223,6 +226,7 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			if err != nil {
 				return nil, err
 			}
+			unitPrice = p.Discounted(unitPrice)
 			stockUnits = float64(item.Cans)
 		} else if item.Weight > 0 || strings.TrimSpace(item.WeightLabel) != "" {
 			var kg float64
@@ -243,18 +247,21 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			if err != nil {
 				return nil, err
 			}
+			unitPrice = p.Discounted(unitPrice)
 			weightLabel = strings.TrimSpace(label)
-			stockUnits = kg
+			// weightKg is the portion or bag size shown on the order line.
+			// Stock is stored in kg: a 3 kg portion removes 3 kg, and a
+			// named "Half bag" removes half the product's bag size.
+			weightKg = kg
+			stockUnits = models.StockKgForWeight(weightLabel, kg, p.BagSizeKg)
 		}
 
 		if p.ProductStatus != models.StatusAvailable {
 			return nil, ErrOutOfStock
 		}
-		weightKg := 0.0
-		if item.Weight > 0 || weightLabel != "" {
-			weightKg = stockUnits
-			stockUsedKg := weightStockNeeded(item.Quantity, stockUnits)
-			if p.WeightStockKg+0.000001 < stockUsedKg {
+		if weightKg > 0 {
+			stockUsed := weightStockNeeded(item.Quantity, stockUnits)
+			if p.WeightStockKg+0.000001 < stockUsed {
 				return nil, ErrOutOfStock
 			}
 		} else {
@@ -340,12 +347,12 @@ func (s *OrderService) Checkout(ctx context.Context, sessionID string, in Checko
 			err = updateErr
 			affected = tag.RowsAffected()
 		} else if ln.weightKg > 0 {
-			stockUsedKg := weightStockNeeded(ln.qty, ln.weightKg)
+			stockUsed := weightStockNeeded(ln.qty, ln.stockUnits)
 			tag, updateErr := tx.Exec(ctx, `
 				UPDATE products SET weight_stock_kg = weight_stock_kg - $2,
 				    quantity = CEIL(GREATEST(0, weight_stock_kg - $2))::int
 				WHERE id = $1 AND weight_stock_kg >= $2 AND product_status = 'AVAILABLE'
-			`, ln.product.ID, stockUsedKg)
+			`, ln.product.ID, stockUsed)
 			err = updateErr
 			affected = tag.RowsAffected()
 		} else {
@@ -658,6 +665,125 @@ func (s *OrderService) UpdatePayment(ctx context.Context, key string, pay models
 	}
 	o.PaymentStatus = pay
 	return o, nil
+}
+
+// DeletePending permanently removes a pending order and puts its stock back.
+// Only PENDING orders are eligible: accepted, shipped, delivered or paid
+// orders must not disappear by accident.
+func (s *OrderService) DeletePending(ctx context.Context, key string) error {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return ErrOrderNotFound
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var id string
+	var status models.OrderStatus
+	err = tx.QueryRow(ctx, `
+		SELECT id, status FROM orders
+		WHERE reference = UPPER($1) OR id = $1
+		FOR UPDATE
+	`, key).Scan(&id, &status)
+	if err == pgx.ErrNoRows {
+		return ErrOrderNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status != models.OrderPending {
+		return ErrOrderNotPending
+	}
+
+	type line struct {
+		productID   string
+		qty         int
+		packCans    int
+		weightKg    float64
+		weightLabel string
+		cageSize    string
+		volumeML    int
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT product_id, quantity, pack_cans, weight_kg, weight_label, cage_size, volume_ml
+		FROM order_items WHERE order_id = $1
+	`, id)
+	if err != nil {
+		return err
+	}
+	var lines []line
+	for rows.Next() {
+		var ln line
+		if err := rows.Scan(&ln.productID, &ln.qty, &ln.packCans, &ln.weightKg, &ln.weightLabel, &ln.cageSize, &ln.volumeML); err != nil {
+			rows.Close()
+			return err
+		}
+		lines = append(lines, ln)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	// Mirror the stock updates Checkout made, in reverse.
+	for _, ln := range lines {
+		switch {
+		case ln.weightKg > 0:
+			var bagSize float64
+			if err := tx.QueryRow(ctx, `SELECT bag_size_kg FROM products WHERE id = $1`, ln.productID).Scan(&bagSize); err != nil {
+				return err
+			}
+			stockUsed := weightStockNeeded(ln.qty, models.StockKgForWeight(ln.weightLabel, ln.weightKg, bagSize))
+			_, err = tx.Exec(ctx, `
+				UPDATE products SET weight_stock_kg = weight_stock_kg + $2,
+				    quantity = CEIL(weight_stock_kg + $2)::int
+				WHERE id = $1
+			`, ln.productID, stockUsed)
+		case ln.cageSize != "":
+			_, err = tx.Exec(ctx, `
+				UPDATE products p SET quantity = quantity + $2,
+				    sizes = jsonb_set(p.sizes,
+				        ARRAY[(SELECT (ordinality - 1)::text
+				               FROM jsonb_array_elements(p.sizes) WITH ORDINALITY AS entry(value, ordinality)
+				               WHERE value->>'label' = $3), 'quantity'],
+				        to_jsonb((SELECT (value->>'quantity')::int + $2
+				                  FROM jsonb_array_elements(p.sizes) AS entry(value)
+				                  WHERE value->>'label' = $3)))
+				WHERE p.id = $1
+				  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.sizes) AS entry(value)
+				              WHERE value->>'label' = $3)
+			`, ln.productID, ln.qty, ln.cageSize)
+		case ln.volumeML > 0:
+			_, err = tx.Exec(ctx, `
+				UPDATE products p SET quantity = quantity + $2,
+				    volumes = jsonb_set(p.volumes,
+				        ARRAY[(SELECT (ordinality - 1)::text
+				               FROM jsonb_array_elements(p.volumes) WITH ORDINALITY AS entry(value, ordinality)
+				               WHERE (value->>'ml')::int = $3), 'quantity'],
+				        to_jsonb((SELECT (value->>'quantity')::int + $2
+				                  FROM jsonb_array_elements(p.volumes) AS entry(value)
+				                  WHERE (value->>'ml')::int = $3)))
+				WHERE p.id = $1
+				  AND EXISTS (SELECT 1 FROM jsonb_array_elements(p.volumes) AS entry(value)
+				              WHERE (value->>'ml')::int = $3)
+			`, ln.productID, ln.qty, ln.volumeML)
+		case ln.packCans > 0:
+			_, err = tx.Exec(ctx, `UPDATE products SET quantity = quantity + $2 WHERE id = $1`, ln.productID, ln.qty*ln.packCans)
+		default:
+			_, err = tx.Exec(ctx, `UPDATE products SET quantity = quantity + $2 WHERE id = $1`, ln.productID, ln.qty)
+		}
+		if err != nil {
+			return err
+		}
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM orders WHERE id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *OrderService) CountByStatus(ctx context.Context, status models.OrderStatus) (int, error) {
