@@ -7,7 +7,7 @@
       {{if .Product.ImageURL}}<img src="{{imgThumb .Product.ImageURL}}" alt="" width="96" height="96">{{end}}
       <div class="cart-row-info">
         <h3>{{.Product.Name}}</h3>
-        <p class="price">{{money .Product.Price}}</p>
+        <p class="price">{{money .Product.SalePrice}}</p>
         <form class="qty-form"
               hx-post="/cart/items/{{.ProductID}}"
               hx-target="#cart-panel"

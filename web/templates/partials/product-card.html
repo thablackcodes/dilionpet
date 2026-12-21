@@ -2,13 +2,15 @@
 <article class="product-card reveal" data-product
          data-id="{{.ID}}"
          data-name="{{.Name}}"
-         data-price="{{printf "%.0f" .Price}}"
+         data-price="{{printf "%.0f" .SalePrice}}"
          data-image="{{.ImageURL}}">
   <a class="product-card-media{{if not .ImageURL}} is-empty{{end}}" href="/products/{{.ID}}">
     {{if .ImageURL}}<img src="{{imgThumb .ImageURL}}" alt="{{.Name}}" loading="lazy" width="640" height="640">{{end}}
-    {{if .Featured}}<span class="card-badge">Popular</span>
+    {{if not .InStock}}<span class="card-badge card-badge-oos">Sold out</span>
+    {{else if .Featured}}<span class="card-badge">Popular</span>
     {{else if .IsNew}}<span class="card-badge card-badge-new">New</span>
     {{else if .HasPacks}}<span class="card-badge card-badge-pack">Packs</span>{{end}}
+    {{if .HasDiscount}}<span class="card-badge card-badge-sale">−{{.DiscountPercent}}%</span>{{end}}
   </a>
   <div class="product-card-body">
     <p class="eyebrow">{{categoryLabel .Category}}</p>
@@ -18,9 +20,9 @@
     {{else if .VolumeML}}<p class="card-meta">{{.VolumeML}} ml</p>
     {{else if .Flavors}}<p class="card-meta">{{range $i, $f := .Flavors}}{{if lt $i 3}}{{if $i}} · {{end}}{{$f}}{{end}}{{end}}</p>
     {{else if .Colors}}<p class="card-meta">{{len .Colors}} color{{if gt (len .Colors) 1}}s{{end}}</p>
-    {{else if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="card-meta">Packs from {{money .MinPackPerCan}} / {{.PackUnit}}</p>
+    {{else if and .HasPacks (gt .MinPackPerCan 0.0)}}<p class="card-meta">Packs from {{money (.Discounted .MinPackPerCan)}} / {{.PackUnit}}</p>
     {{end}}
-    <p class="price">{{if or .HasWeights .Sizes .Volumes}}from {{end}}{{money .Price}}{{if and .HasPacks (not .Sizes)}} <span class="price-unit">/ {{.PackUnit}}</span>{{else if and .PerKg (not .HasWeights)}} <span class="price-unit">/ kg</span>{{end}}</p>
+    <p class="price">{{if .HasDiscount}}<s class="price-was">{{money .Price}}</s> {{end}}{{if or .HasWeights .Sizes .Volumes}}from {{end}}{{money .SalePrice}}{{if and .HasPacks (not .Sizes)}} <span class="price-unit">/ {{.PackUnit}}</span>{{else if and .PerKg (not .HasWeights)}} <span class="price-unit">/ kg</span>{{end}}</p>
     {{if gt .RatingCount 0}}
     <p class="card-rating" title="{{printf "%.1f" .RatingAvg}} from {{ratingLabel .RatingCount}}">
       <span class="stars" aria-hidden="true">{{stars .RatingAvg}}</span>
@@ -37,14 +39,14 @@
             data-add-cart
             data-id="{{.ID}}"
             data-name="{{.Name}}"
-            data-price="{{printf "%.0f" .Price}}"
+            data-price="{{printf "%.0f" .SalePrice}}"
             data-image="{{.ImageURL}}"{{if .PerKg}} data-perkg="1"{{end}}>
       Add to cart
     </button>
     {{end}}
     {{else}}
     <p class="card-stock is-oos">Out of stock</p>
-    <button type="button" class="btn btn-ghost btn-add is-oos" disabled>Out of stock</button>
+    <a class="btn btn-ghost btn-add is-oos" href="{{waLink (printf "Hi DPK Petstore — please let me know when %s is back in stock." .Name)}}" target="_blank" rel="noopener">Notify me</a>
     {{end}}
   </div>
 </article>

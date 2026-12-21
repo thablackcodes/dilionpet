@@ -37,13 +37,34 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="icon" href="/static/img/logo.png?v=1" type="image/png">
-  <link rel="stylesheet" href="/static/css/site.css?v=82">
+  <link rel="stylesheet" href="/static/css/site.css?v=89">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
-  <script src="/static/js/cart.js?v=46" defer></script>
-  <script src="/static/js/site.js?v=38" defer></script>
+  <script src="/static/js/cart.js?v=49" defer></script>
+  <script src="/static/js/site.js?v=40" defer></script>
 </head>
 <body{{if .ClearCart}} data-clear-cart="1"{{end}}>
 <div id="toast" aria-live="polite"></div>
+
+<div id="mini-cart" class="mini-cart" hidden>
+  <div class="mini-cart-overlay" data-mini-cart-close></div>
+  <aside class="mini-cart-panel" role="dialog" aria-modal="true" aria-label="Your basket">
+    <header class="mini-cart-head">
+      <div>
+        <p class="mini-cart-kicker">Nice pick</p>
+        <h2>In your basket <span class="mini-cart-count" id="mini-cart-count"></span></h2>
+      </div>
+      <button type="button" class="mini-cart-close" data-mini-cart-close aria-label="Close basket">×</button>
+    </header>
+    <ul class="mini-cart-items" id="mini-cart-items"></ul>
+    <footer class="mini-cart-foot">
+      <div class="mini-cart-total"><span>Subtotal</span><strong id="mini-cart-total">₦0</strong></div>
+      <p class="mini-cart-perks"><span aria-hidden="true">🚚</span> Delivery or pickup <span aria-hidden="true">·</span> <span aria-hidden="true">💳</span> Bank transfer</p>
+      <p class="mini-cart-note">We confirm every order on WhatsApp before dispatch.</p>
+      <a class="btn btn-primary mini-cart-checkout" href="/checkout">Checkout</a>
+      <a class="mini-cart-view" href="/cart">View full cart →</a>
+    </footer>
+  </aside>
+</div>
 {{end}}
 
 {{define "close"}}
