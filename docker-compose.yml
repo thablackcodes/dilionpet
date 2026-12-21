@@ -47,6 +47,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
       CART_TTL_DAYS: ${CART_TTL_DAYS:-7}
+      SITE_URL: ${SITE_URL:-https://dilionpet.com.ng}
+      GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
     volumes:
       - uploads:/app/web/static/img/uploads
     networks:
