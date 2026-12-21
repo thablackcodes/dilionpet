@@ -1,0 +1,56 @@
+{{define "admin-category-form.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main admin-narrow admin-product-page">
+  <p class="admin-kicker">Catalogue</p>
+  <h1>{{if .CategoryForm.Editing}}Edit category{{else}}New category{{end}}</h1>
+  {{if .CategoryForm.Error}}<p class="admin-error" role="alert">{{.CategoryForm.Error}}</p>{{end}}
+  {{with .CategoryForm}}
+  <form class="admin-form" method="post" action="{{if .Editing}}/admin/categories/{{.Token}}{{else}}/admin/categories{{end}}">
+    <section class="admin-form-section">
+      <h2>Details</h2>
+      <label>
+        Category name
+        {{if .Editing}}
+        <input value="{{.Name}}" disabled>
+        <small class="muted">The name stays the same so existing products keep their category.</small>
+        {{else}}
+        <input name="name" required maxlength="40" pattern="[A-Za-z][A-Za-z0-9 _-]{0,39}" value="{{.Name}}" placeholder="e.g. Tablet" data-category-name>
+        <small class="muted">Letters, numbers, spaces, hyphens and underscores only.</small>
+        {{end}}
+      </label>
+      <label>
+        Shop section
+        <select name="category_group" required>
+          <option value="">Choose a section</option>
+          {{range $.ShopGroups}}
+          <option value="{{.ID}}" {{if eq $.CategoryForm.Group .ID}}selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+        <small class="muted">Customers find this category in this aisle of the shop.</small>
+      </label>
+    </section>
+
+    <section class="admin-form-section admin-category-options">
+      <h2>What products in this category can offer</h2>
+      <p class="muted admin-upload-hint">Turn on the option sets this category uses. You can change them later.</p>
+      <div class="admin-option-toggles">
+        <label class="admin-check"><input type="checkbox" name="opt_sizes" value="1" {{if .Options.Sizes}}checked{{end}}> Sizes</label>
+        <label class="admin-check"><input type="checkbox" name="opt_colors" value="1" {{if .Options.Colors}}checked{{end}}> Colours</label>
+        <label class="admin-check"><input type="checkbox" name="opt_flavors" value="1" {{if .Options.Flavors}}checked{{end}}> Flavours</label>
+        <label class="admin-check"><input type="checkbox" name="opt_volume" value="1" {{if .Options.Volume}}checked{{end}}> Volume (ml)</label>
+        <label class="admin-check"><input type="checkbox" name="opt_weights" value="1" {{if .Options.Weights}}checked{{end}}> Bags / kg</label>
+        <label class="admin-check"><input type="checkbox" name="opt_cans" value="1" {{if .Options.Cans}}checked{{end}}> Pieces &amp; packs</label>
+      </div>
+      <p class="muted admin-upload-hint">Pieces &amp; packs lets a product sell as one piece or as a full pack (for example 10 tablets) with its own price.</p>
+    </section>
+
+    <div class="admin-form-actions">
+      <button type="submit" class="admin-btn">Save category</button>
+      <a class="admin-btn admin-btn-ghost" href="/admin/categories">Cancel</a>
+    </div>
+  </form>
+  {{end}}
+</main>
+{{template "admin-shell-end" .}}
+{{end}}
