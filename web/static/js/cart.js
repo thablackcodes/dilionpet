@@ -4,6 +4,7 @@
  */
 (() => {
   const KEY = "dilionpet_cart_v1";
+  const SAVED_KEY = "dilionpet_saved_v1";
   const ORDERS_KEY = "dilionpet_orders_v1";
   const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -124,6 +125,41 @@
     window.dispatchEvent(new CustomEvent("dilion:cart", { detail: empty() }));
   };
 
+  const loadSaved = () => {
+    try {
+      const data = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const saveSaved = (items) => localStorage.setItem(SAVED_KEY, JSON.stringify(items.slice(0, 40)));
+
+  const saveForLater = (key) => {
+    const item = load().items.find((i) => i.key === key);
+    if (!item) return;
+    saveSaved([item, ...loadSaved().filter((i) => i.key !== key)]);
+    setQty(key, 0);
+    renderCartPage();
+    renderBadge();
+  };
+
+  const moveSavedToCart = (key) => {
+    const saved = loadSaved();
+    const item = saved.find((i) => i.key === key);
+    if (!item) return;
+    add({ ...item, perkg: item.perkg ? "1" : "" });
+    saveSaved(saved.filter((i) => i.key !== key));
+    renderCartPage();
+    renderBadge();
+  };
+
+  const removeSaved = (key) => {
+    saveSaved(loadSaved().filter((i) => i.key !== key));
+    renderCartPage();
+  };
+
   const showToast = (msg, type = "ok") => {
     const el = document.getElementById("toast");
     if (!el) return;
@@ -144,20 +180,122 @@
     }
   };
 
+  const renderInlineCount = () => {
+    const el = document.querySelector("[data-cart-inline-count]");
+    if (!el) return;
+    const n = count();
+    el.hidden = n === 0;
+    el.textContent = n ? `${n} item${n === 1 ? "" : "s"} already in your cart` : "";
+  };
+
+  const miniRoot = () => document.getElementById("mini-cart");
+
+  const closeMiniCart = () => {
+    const root = miniRoot();
+    if (!root) return;
+    root.hidden = true;
+    document.body.classList.remove("mini-cart-open");
+  };
+
+  const renderMiniCart = (open = false) => {
+    const root = miniRoot();
+    if (!root) return false;
+    const cart = load();
+    const list = root.querySelector("#mini-cart-items");
+    const total = root.querySelector("#mini-cart-total");
+    if (!cart.items.length) {
+      closeMiniCart();
+      return false;
+    }
+    if (list) {
+      list.innerHTML = cart.items
+        .map(
+          (i) => `
+        <li class="mini-cart-item">
+          ${i.image ? `<img src="${thumbUrl(i.image)}" alt="">` : `<span class="mini-cart-thumb-empty" aria-hidden="true"></span>`}
+          <div class="mini-cart-item-copy">
+            <p class="mini-cart-item-name">${escapeHtml(i.name)}</p>
+            <p class="mini-cart-item-meta">${money(i.price)}${i.size ? " · " + escapeHtml(i.size) : ""}${i.weightLabel ? " · " + escapeHtml(i.weightLabel) : i.weight > 0 ? " · " + i.weight + " kg" : ""}${i.flavor ? " · " + escapeHtml(i.flavor) : ""}</p>
+            <div class="mini-cart-item-row">
+              <div class="mini-cart-qty" role="group" aria-label="Quantity">
+                <button type="button" data-cart-dec="${i.key}" aria-label="Decrease">−</button>
+                <span>${i.qty}</span>
+                <button type="button" data-cart-inc="${i.key}" aria-label="Increase">+</button>
+              </div>
+              <button type="button" class="mini-cart-remove" data-cart-remove="${i.key}">Remove</button>
+            </div>
+          </div>
+          <span class="mini-cart-item-line">${money(i.price * i.qty)}</span>
+        </li>`
+        )
+        .join("");
+    }
+    const headCount = root.querySelector("#mini-cart-count");
+    if (headCount) headCount.textContent = `${count(cart)} item${count(cart) === 1 ? "" : "s"}`;
+    if (total) total.textContent = money(subtotal(cart));
+    if (open) {
+      root.hidden = false;
+      document.body.classList.add("mini-cart-open");
+      const close = root.querySelector(".mini-cart-close");
+      if (close) close.focus({ preventScroll: true });
+    }
+    return true;
+  };
+
   const renderCartPage = () => {
     const root = document.getElementById("cart-root");
     if (!root) return;
     const cart = load();
+    const saved = loadSaved();
+    const n = count(cart);
+    const heroCount = document.getElementById("cart-hero-count");
+    if (heroCount) heroCount.textContent = `${n} item${n === 1 ? "" : "s"}`;
+    const wa = root.dataset.whatsapp || "";
+    const savedHTML = saved.length
+      ? `
+      <section class="cart-saved">
+        <div class="cart-saved-head">
+          <p class="cart-aside-label">Saved for later</p>
+          <span>${saved.length} item${saved.length === 1 ? "" : "s"}</span>
+        </div>
+        <ul class="cart-saved-list">
+          ${saved
+            .map(
+              (i) => `
+            <li class="cart-saved-item">
+              ${i.image ? `<img src="${thumbUrl(i.image)}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
+              <div class="cart-saved-copy">
+                <h4>${escapeHtml(i.name)}</h4>
+                <p>${[i.size, i.flavor, i.color].filter(Boolean).map(escapeHtml).join(" · ") || "Standard"} · ${money(i.price)}</p>
+              </div>
+              <button type="button" class="cart-saved-move" data-cart-move="${i.key}">Move to cart</button>
+              <button type="button" class="cart-saved-remove" data-cart-unsave="${i.key}" aria-label="Remove saved item">×</button>
+            </li>`
+            )
+            .join("")}
+        </ul>
+      </section>`
+      : "";
     if (!cart.items.length) {
       root.innerHTML = `
         <div class="cart-empty">
-          <p class="cart-empty-title">Your cart is empty</p>
-          <p class="cart-empty-copy">Browse the shop and add something for your pet.</p>
-          <a class="btn btn-primary" href="/shop">Continue shopping</a>
-        </div>`;
+          <span class="cart-empty-paw" aria-hidden="true">🐾</span>
+          <p class="cart-empty-title">Your cart is feeling light</p>
+          <p class="cart-empty-copy">Add a little something for your pet — or peek at what’s on the shelf below.</p>
+          <div class="cart-empty-actions">
+            <a class="btn btn-primary" href="/shop">Continue shopping</a>
+            ${wa ? `<a class="cart-empty-help" href="${wa}?text=${encodeURIComponent("Hi DPK Petstore — I need a hand choosing something for my pet.")}" target="_blank" rel="noopener">Ask us on WhatsApp →</a>` : ""}
+          </div>
+          <div class="cart-empty-lanes" aria-label="Popular aisles">
+            <a href="/shop?group=food">🍖 Food</a>
+            <a href="/shop?group=toys">🎾 Toys</a>
+            <a href="/shop?group=health">💊 Health</a>
+            <a href="/shop?group=beds">🛏️ Beds</a>
+          </div>
+        </div>
+        ${savedHTML}`;
       return;
     }
-    const n = count(cart);
     root.innerHTML = `
       <div class="cart-layout">
         <div class="cart-main">
@@ -174,9 +312,13 @@
                 <div class="cart-product">
                   ${i.image ? `<img src="${thumbUrl(i.image)}" alt="">` : `<span class="cart-thumb-empty" aria-hidden="true"></span>`}
                   <div class="cart-product-copy">
-                    <h3>${escapeHtml(i.name)}${i.size ? ` <span class="cart-pack">${escapeHtml(i.size)}</span>` : ""}${i.flavor ? ` <span class="cart-pack">${escapeHtml(i.flavor)}</span>` : ""}${i.color ? ` <span class="cart-pack">${escapeHtml(i.color)}</span>` : ""}${(i.extras || []).map((extra) => extra.value ? ` <span class="cart-pack">${escapeHtml(extra.name)}: ${escapeHtml(extra.value)}</span>` : "").join("")}${i.cans > 0 ? ` <span class="cart-pack">${i.cans}-${escapeHtml(i.packUnit || "can")} pack</span>` : ""}${i.weight > 0 ? ` <span class="cart-pack">${escapeHtml(i.weightLabel || (i.weight + " kg"))}</span>` : ""}</h3>
+                    <h3>${escapeHtml(i.name)}</h3>
+                    <p class="cart-variant">${[i.size, i.flavor, i.color, ...(i.extras || []).filter((extra) => extra.value).map((extra) => `${extra.name}: ${extra.value}`), i.cans > 0 ? `${i.cans}-${i.packUnit || "can"} pack` : "", i.weight > 0 ? (i.weightLabel || `${i.weight} kg`) : ""].filter(Boolean).map(escapeHtml).join(" · ") || "Standard"}</p>
                     <p class="cart-unit">${money(i.price)} ${unitLabel(i)}</p>
-                    <button type="button" class="cart-remove" data-cart-remove="${i.key}">Remove</button>
+                    <div class="cart-row-actions">
+                      <button type="button" class="cart-save" data-cart-save="${i.key}">Save for later</button>
+                      <button type="button" class="cart-remove" data-cart-remove="${i.key}">Remove</button>
+                    </div>
                   </div>
                 </div>
                 <div class="cart-qty" role="group" aria-label="Quantity">
@@ -189,9 +331,13 @@
               )
               .join("")}
           </ul>
+          ${savedHTML}
         </div>
         <aside class="cart-aside">
-          <p class="cart-aside-label">Order summary</p>
+          <div class="cart-aside-head">
+            <p class="cart-aside-label">Order summary</p>
+            <span class="cart-aside-count">${n}</span>
+          </div>
           <div class="cart-aside-row">
             <span>${n} item${n === 1 ? "" : "s"}</span>
             <span>${money(subtotal(cart))}</span>
@@ -200,9 +346,18 @@
             <span>Subtotal</span>
             <strong>${money(subtotal(cart))}</strong>
           </div>
-          <p class="cart-aside-note">Your cart stays on this device for up to 7 days.</p>
-          <a class="btn btn-primary cart-checkout-btn" href="/checkout">Checkout</a>
+          <div class="cart-aside-info">
+            <p><strong>Delivery or pickup?</strong> Choose at checkout, or tell us on WhatsApp.</p>
+            <div class="cart-pay-chips"><span>Bank transfer</span><span>Moniepoint</span><span>Confirmed by us</span></div>
+          </div>
+          <a class="btn btn-primary cart-checkout-btn" href="/checkout">Checkout <span aria-hidden="true">→</span></a>
           <a class="cart-keep-shopping" href="/shop">Keep shopping</a>
+          <ul class="cart-perks">
+            <li><span aria-hidden="true">🚚</span> Same-day delivery in Ife</li>
+            <li><span aria-hidden="true">🏪</span> Pickup at Mayfair or Aladanla</li>
+            <li><span aria-hidden="true">💳</span> Pay by bank transfer</li>
+          </ul>
+          ${wa ? `<a class="cart-aside-help" href="${wa}?text=${encodeURIComponent("Hi DPK Petstore — I need help with my cart.")}" target="_blank" rel="noopener">Need a hand? WhatsApp us →</a>` : ""}
         </aside>
       </div>`;
   };
@@ -351,7 +506,7 @@
           extras,
           qty,
         });
-        showToast("Added to cart", "ok");
+        if (!renderMiniCart(true)) showToast("Added to cart", "ok");
         renderBadge();
       });
     });
@@ -368,8 +523,8 @@
         if (!qty) return;
         const sel = block.querySelector("[data-pack-cans]:checked, [data-weight-kg]:checked, [data-product-size]:checked, [data-product-volume]:checked");
         const cans = sel ? parseInt(sel.dataset.packCans, 10) || 0 : 0;
-        const weight = sel ? parseFloat(sel.dataset.weightKg) || 0 : 0;
-        const perUnit = cans || weight || 1;
+        const weightStock = sel ? parseFloat(sel.dataset.stockUnits) || 1 : 0;
+        const perUnit = cans || weightStock || 1;
         const selectedStock = sel?.dataset.productSize || sel?.dataset.productVolume ? Number(sel.dataset.sizeStock) : stock;
         const max = Math.floor((selectedStock + 1e-9) / perUnit);
         qty.max = String(Math.max(1, max));
@@ -384,6 +539,25 @@
   };
 
   document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-mini-cart-close]")) {
+      closeMiniCart();
+      return;
+    }
+    const saveBtn = e.target.closest("[data-cart-save]");
+    if (saveBtn) {
+      saveForLater(saveBtn.getAttribute("data-cart-save"));
+      return;
+    }
+    const moveBtn = e.target.closest("[data-cart-move]");
+    if (moveBtn) {
+      moveSavedToCart(moveBtn.getAttribute("data-cart-move"));
+      return;
+    }
+    const unsaveBtn = e.target.closest("[data-cart-unsave]");
+    if (unsaveBtn) {
+      removeSaved(unsaveBtn.getAttribute("data-cart-unsave"));
+      return;
+    }
     const inc = e.target.closest("[data-cart-inc]");
     if (inc) {
       const key = inc.getAttribute("data-cart-inc");
@@ -420,6 +594,13 @@
 
   window.addEventListener("dilion:cart", () => {
     renderBadge();
+    renderInlineCount();
+    const root = miniRoot();
+    if (root && !root.hidden) renderMiniCart(false);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMiniCart();
   });
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -439,6 +620,7 @@
       }
     }
     renderBadge();
+    renderInlineCount();
     bindAddButtons();
     bindPackPickers();
     renderCartPage();
