@@ -29,6 +29,7 @@
         <div class="admin-mobile-card-top">
           <code>{{.Reference}}</code>
           <span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span>
+          {{if eq .Status "PENDING"}}<span class="admin-age{{if .IsStalePending}} is-old{{end}}">pending {{.AgeLabel}}</span>{{end}}
         </div>
         <h3>{{.CustomerName}}</h3>
         <p class="muted">{{fmtTime .PlacedAt}} · {{money .TotalAmount}} · <span class="pill {{payClass .PaymentStatus}}">{{payLabel .PaymentStatus}}</span></p>
@@ -64,7 +65,7 @@
           <td><a href="{{telLink .CustomerPhone}}">{{.CustomerPhone}}</a></td>
           <td class="admin-address">{{.DeliveryAddress}}</td>
           <td>{{money .TotalAmount}}</td>
-          <td><span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span></td>
+          <td><span class="pill {{statusClass .Status}}">{{orderLabel .Status}}</span>{{if eq .Status "PENDING"}}<br><span class="admin-age{{if .IsStalePending}} is-old{{end}}">pending {{.AgeLabel}}</span>{{end}}</td>
           <td><span class="pill {{payClass .PaymentStatus}}">{{payLabel .PaymentStatus}}</span></td>
           <td><a href="/admin/orders/{{.Reference}}">Open</a></td>
         </tr>
