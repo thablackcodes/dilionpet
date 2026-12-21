@@ -566,6 +566,11 @@ func LoadTemplates(dir string) (*template.Template, error) {
 			f.Availability = ""
 			return buildShopQuery(f, 1)
 		},
+		"clearFiltersQuery": func(f models.ProductFilter) string {
+			f.Availability = ""
+			f.MinWeightKg, f.MaxWeightKg = nil, nil
+			return buildShopQuery(f, 1)
+		},
 		// waLink builds a WhatsApp chat link with a pre-filled message so any
 		// template (even ones that only receive a product) can offer help.
 		"waLink": func(msg string) string {

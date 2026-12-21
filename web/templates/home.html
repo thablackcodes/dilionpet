@@ -24,6 +24,13 @@
       <div class="hero-actions">
         <a class="btn btn-hero" href="/shop">Browse the shelf <span aria-hidden="true">→</span></a>
       </div>
+      <div class="hero-social" aria-label="Follow DPK Petstore">
+        <span class="hero-social-label">Follow us</span>
+        <a class="hero-social-link hs-tiktok" href="{{.Contact.TikTok}}" target="_blank" rel="noopener">{{template "social-icon" "tiktok"}}<span>TikTok</span></a>
+        <a class="hero-social-link hs-facebook" href="{{.Contact.Facebook}}" target="_blank" rel="noopener">{{template "social-icon" "facebook"}}<span>Facebook</span></a>
+        <a class="hero-social-link hs-youtube" href="{{.Contact.YouTube}}" target="_blank" rel="noopener">{{template "social-icon" "youtube"}}<span>YouTube</span></a>
+        <a class="hero-social-link hs-dog" href="{{.Contact.TikTokDog}}" target="_blank" rel="noopener">{{template "social-icon" "tiktok"}}<span>Dogs 🐶</span></a>
+      </div>
     </div>
     <div class="hero-visual">
       <img
@@ -109,6 +116,52 @@
     <div class="home-stat"><strong>7</strong><span>days a week</span></div>
     <div class="home-stat"><strong>Same-day</strong><span>local delivery</span></div>
     <div class="home-stat"><strong>1</strong><span>WhatsApp away</span></div>
+  </section>
+
+  <section class="section home-social" aria-label="Follow us">
+    <div class="section-head-row">
+      <div>
+        <h2><span class="head-paw" aria-hidden="true"></span> Follow the pack</h2>
+        <p>Shop life, dog life, and the occasional bath-time disaster.</p>
+      </div>
+    </div>
+    <div class="home-social-grid">
+      <article class="dog-tiktok-card">
+        <div class="dog-tiktok-head">
+          <span class="dog-tiktok-icon">{{template "social-icon" "tiktok"}}</span>
+          <span class="dog-tiktok-live"><span class="dog-tiktok-dot" aria-hidden="true"></span> Pack cam</span>
+        </div>
+        <p class="dog-tiktok-kicker">The dogs have their own channel</p>
+        <h3>Zoomies, bath time &amp; new litters.</h3>
+        <p class="dog-tiktok-copy">Behind the kennel door: the crew doing what they do before it ever reaches the shop floor.</p>
+        <a class="dog-tiktok-btn" href="{{.Contact.TikTokDog}}" target="_blank" rel="noopener">
+          {{template "social-icon" "tiktok"}}
+          <span>Watch the pack <strong>{{.Contact.TikTokDogHandle}}</strong></span>
+          <span class="dog-tiktok-arrow" aria-hidden="true">→</span>
+        </a>
+        <div class="dog-tiktok-tags" aria-hidden="true">
+          <span>zoomies</span><span>treat time</span><span>nap pile</span><span>bath escape</span>
+        </div>
+        <div class="dog-tiktok-paws" aria-hidden="true"><span>🐾</span><span>🐾</span><span>🐾</span></div>
+      </article>
+      <div class="home-social-side">
+        <a class="social-big-card social-big-tiktok" href="{{.Contact.TikTok}}" target="_blank" rel="noopener">
+          <span class="social-big-icon">{{template "social-icon" "tiktok"}}</span>
+          <span class="social-big-copy"><strong>Shop TikTok</strong><span>{{.Contact.TikTokHandle}}</span></span>
+          <span class="social-big-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="social-big-card social-big-facebook" href="{{.Contact.Facebook}}" target="_blank" rel="noopener">
+          <span class="social-big-icon">{{template "social-icon" "facebook"}}</span>
+          <span class="social-big-copy"><strong>Facebook</strong><span>DPK Petstore</span></span>
+          <span class="social-big-arrow" aria-hidden="true">→</span>
+        </a>
+        <a class="social-big-card social-big-youtube" href="{{.Contact.YouTube}}" target="_blank" rel="noopener">
+          <span class="social-big-icon">{{template "social-icon" "youtube"}}</span>
+          <span class="social-big-copy"><strong>YouTube</strong><span>{{.Contact.YouTubeHandle}}</span></span>
+          <span class="social-big-arrow" aria-hidden="true">→</span>
+        </a>
+      </div>
+    </div>
   </section>
 
   <section class="section stories-preview">

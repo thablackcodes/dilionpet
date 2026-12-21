@@ -828,6 +828,18 @@ type ProductFilter struct {
 	PerPage         int
 }
 
+// ActiveFilterCount is the number of sidebar filter groups currently in use.
+func (f ProductFilter) ActiveFilterCount() int {
+	n := 0
+	if f.Availability != "" {
+		n++
+	}
+	if f.MinWeightKg != nil || f.MaxWeightKg != nil {
+		n++
+	}
+	return n
+}
+
 // WeightFacet is one weight-range choice in the shop filter, with the number
 // of products that fall in it. Max 0 means "and up".
 type WeightFacet struct {
@@ -1099,10 +1111,17 @@ type StoreLocation struct {
 }
 
 type ContactInfo struct {
-	Email        string
-	WhatsApp     string
-	WhatsAppLink string
-	Locations    []StoreLocation
+	Email           string
+	WhatsApp        string
+	WhatsAppLink    string
+	TikTok          string
+	TikTokHandle    string
+	TikTokDog       string
+	TikTokDogHandle string
+	Facebook        string
+	YouTube         string
+	YouTubeHandle   string
+	Locations       []StoreLocation
 }
 
 // Store returns the shop with the given URL slug.
@@ -1117,9 +1136,16 @@ func (c ContactInfo) Store(slug string) (StoreLocation, bool) {
 
 func DefaultContact() ContactInfo {
 	return ContactInfo{
-		Email:        "Dillonpetkennelandstore@gmail.com",
-		WhatsApp:     "09159945611",
-		WhatsAppLink: "https://wa.me/2349159945611",
+		Email:           "Dillonpetkennelandstore@gmail.com",
+		WhatsApp:        "09159945611",
+		WhatsAppLink:    "https://wa.me/2349159945611",
+		TikTok:          "https://www.tiktok.com/@petsstoreinileife",
+		TikTokHandle:    "@petsstoreinileife",
+		TikTokDog:       "https://www.tiktok.com/@dillonpetskennel",
+		TikTokDogHandle: "@dillonpetskennel",
+		Facebook:        "https://www.facebook.com/share/1CbxuB6jnW/",
+		YouTube:         "https://youtube.com/@dillonpetkennelandstore",
+		YouTubeHandle:   "@dillonpetkennelandstore",
 		Locations: []StoreLocation{
 			{
 				Name:    "Mayfair",

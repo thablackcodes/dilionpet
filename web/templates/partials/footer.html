@@ -4,6 +4,12 @@
     <div class="footer-brand">
       <p class="brand"><img class="brand-logo" src="/static/img/logo.png?v=1" alt="" width="32" height="30"> DPK Petstore</p>
       <p>Food, gear, and everyday care — from the Mayfair and Aladanla shops in Ile-Ife.</p>
+      <div class="footer-social" aria-label="Follow DPK Petstore">
+        <a class="footer-social-link social-tiktok" href="{{.Contact.TikTok}}" target="_blank" rel="noopener" aria-label="TikTok {{.Contact.TikTokHandle}}" title="TikTok {{.Contact.TikTokHandle}}">{{template "social-icon" "tiktok"}}</a>
+        <a class="footer-social-link social-facebook" href="{{.Contact.Facebook}}" target="_blank" rel="noopener" aria-label="Facebook" title="Facebook">{{template "social-icon" "facebook"}}</a>
+        <a class="footer-social-link social-youtube" href="{{.Contact.YouTube}}" target="_blank" rel="noopener" aria-label="YouTube {{.Contact.YouTubeHandle}}" title="YouTube {{.Contact.YouTubeHandle}}">{{template "social-icon" "youtube"}}</a>
+        <a class="footer-social-link social-tiktok-dog" href="{{.Contact.TikTokDog}}" target="_blank" rel="noopener" aria-label="The dogs on TikTok {{.Contact.TikTokDogHandle}}" title="The dogs on TikTok {{.Contact.TikTokDogHandle}}">{{template "social-icon" "tiktok"}}<span class="footer-social-paw" aria-hidden="true">🐶</span></a>
+      </div>
     </div>
     <div class="footer-links">
       <p class="footer-heading">Shop</p>

@@ -1,4 +1,20 @@
 {{define "shop-filters.html"}}
+<div class="shop-filters-head">
+  <div>
+    <p class="shop-filters-title">Filters</p>
+    <p class="shop-filters-sub">{{if .Filter.ActiveFilterCount}}{{.Filter.ActiveFilterCount}} active{{else}}Narrow the shelf{{end}}</p>
+  </div>
+  {{if or .Filter.Availability .Filter.MinWeightKg .Filter.MaxWeightKg}}
+  <a class="shop-filters-clear-all"
+     href="{{clearFiltersQuery .Filter}}"
+     hx-get="{{clearFiltersQuery .Filter}}"
+     hx-target="#product-grid-wrap"
+     hx-swap="innerHTML"
+     hx-push-url="true"
+     hx-indicator="#shop-loading">Clear all</a>
+  {{end}}
+</div>
+
 {{if .AvailabilityFacets}}
 <div class="shop-filter-row" aria-label="Filter by availability">
   <span class="shop-filter-label">Availability</span>

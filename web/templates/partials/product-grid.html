@@ -1,12 +1,46 @@
 {{define "product-grid.html"}}
 <div class="shop-results">
-  <p class="results-meta">
-    {{if gt .Total 0}}
-      Showing {{.FromItem}}–{{.ToItem}} of {{.Total}} products
-    {{else}}
-      No products found
+  <div class="results-row">
+    <p class="results-meta">
+      {{if gt .Total 0}}
+        Showing {{.FromItem}}–{{.ToItem}} of {{.Total}} products
+      {{else}}
+        No products found
+      {{end}}
+    </p>
+    {{if gt .Total 0}}<span class="results-pill">{{.Total}} item{{if ne .Total 1}}s{{end}}</span>{{end}}
+  </div>
+
+  {{if or .Filter.Availability .Filter.MinWeightKg .Filter.MaxWeightKg}}
+  <div class="active-filters" aria-label="Active filters">
+    <span class="active-filters-label">Filtered by</span>
+    {{if .Filter.Availability}}
+    <a class="active-filter"
+       href="{{availabilityClearQuery .Filter}}"
+       hx-get="{{availabilityClearQuery .Filter}}"
+       hx-target="#product-grid-wrap"
+       hx-swap="innerHTML"
+       hx-push-url="true"
+       hx-indicator="#shop-loading">{{if eq .Filter.Availability "in_stock"}}In stock{{else}}Out of stock{{end}} <span aria-hidden="true">×</span></a>
     {{end}}
-  </p>
+    {{if or .Filter.MinWeightKg .Filter.MaxWeightKg}}
+    <a class="active-filter"
+       href="{{weightClearQuery .Filter}}"
+       hx-get="{{weightClearQuery .Filter}}"
+       hx-target="#product-grid-wrap"
+       hx-swap="innerHTML"
+       hx-push-url="true"
+       hx-indicator="#shop-loading">Weight range <span aria-hidden="true">×</span></a>
+    {{end}}
+    <a class="active-filters-clear"
+       href="{{clearFiltersQuery .Filter}}"
+       hx-get="{{clearFiltersQuery .Filter}}"
+       hx-target="#product-grid-wrap"
+       hx-swap="innerHTML"
+       hx-push-url="true"
+       hx-indicator="#shop-loading">Clear all</a>
+  </div>
+  {{end}}
 
   <div id="product-grid" class="product-grid">
     {{if .Products}}
@@ -14,7 +48,12 @@
         {{template "product-card" .}}
       {{end}}
     {{else}}
-      <p class="empty-state">No products match those filters.</p>
+    <div class="shop-empty">
+      <span class="shop-empty-paw" aria-hidden="true">🐾</span>
+      <p class="shop-empty-title">Nothing on this shelf yet</p>
+      <p class="shop-empty-copy">Try a different filter, or browse the whole shop.</p>
+      <a class="btn btn-primary" href="/shop">Clear filters</a>
+    </div>
     {{end}}
   </div>
 

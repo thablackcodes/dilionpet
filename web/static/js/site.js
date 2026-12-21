@@ -186,6 +186,49 @@
 
   reveal();
 
+  const categoryBar = document.querySelector(".category-bar");
+  if (categoryBar) {
+    const links = [...categoryBar.querySelectorAll("a")];
+    if (links.length) {
+      const glow = document.createElement("span");
+      glow.className = "category-glow";
+      glow.setAttribute("aria-hidden", "true");
+      categoryBar.prepend(glow);
+
+      const activeLink = () => links.find((a) => a.classList.contains("is-active")) || links[0];
+      const moveGlow = (el) => {
+        if (!el) return;
+        glow.style.width = `${el.offsetWidth}px`;
+        glow.style.height = `${el.offsetHeight}px`;
+        glow.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
+      };
+
+      requestAnimationFrame(() => moveGlow(activeLink()));
+      links.forEach((link) => {
+        link.addEventListener("pointerenter", () => moveGlow(link));
+        link.addEventListener("focus", () => moveGlow(link));
+        link.addEventListener("pointermove", (e) => {
+          const r = link.getBoundingClientRect();
+          link.style.setProperty("--spot-x", `${((e.clientX - r.left) / r.width) * 100}%`);
+          link.style.setProperty("--spot-y", `${((e.clientY - r.top) / r.height) * 100}%`);
+        });
+      });
+      categoryBar.addEventListener("pointerleave", () => moveGlow(activeLink()));
+      categoryBar.addEventListener("focusout", (e) => {
+        if (!categoryBar.contains(e.relatedTarget)) moveGlow(activeLink());
+      });
+      categoryBar.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const i = links.indexOf(document.activeElement);
+        if (i < 0) return;
+        e.preventDefault();
+        const step = e.key === "ArrowRight" ? 1 : -1;
+        links[(i + step + links.length) % links.length].focus();
+      });
+      window.addEventListener("resize", () => moveGlow(activeLink()));
+    }
+  }
+
   const promo = document.querySelector("[data-promo]");
   if (promo) {
     const copy = promo.querySelector(".promo-copy");
@@ -442,6 +485,8 @@
     const target = e.detail.target;
     if (target && target.id === "product-grid-wrap") {
       target.classList.remove("is-loading");
+      const filterToggle = document.getElementById("shop-filter-toggle");
+      if (filterToggle && filterToggle.checked) filterToggle.checked = false;
       scrollShopIntoView();
     }
   });

@@ -9,6 +9,7 @@
         <p class="shop-kicker">{{.ShopGroup.Kicker}}</p>
         <h1>{{.ShopGroup.Title}}{{if .ShopGroup.Emph}} <em>{{.ShopGroup.Emph}}</em>{{end}}</h1>
         <p class="lede">{{.ShopGroup.Lede}}</p>
+        {{if gt .Total 0}}<p class="shop-banner-count"><strong>{{.Total}}</strong> pick{{if ne .Total 1}}s{{end}} in this aisle</p>{{end}}
         <div class="shop-banner-actions">
           {{if .ShopGroup.CTA}}<a class="btn btn-primary" href="{{.ShopGroup.CTAHref}}">{{.ShopGroup.CTA}} <span aria-hidden="true">→</span></a>{{end}}
           <a class="shop-tips-link" href="/tips">Looking for care tips? <span aria-hidden="true">→</span></a>
@@ -34,9 +35,17 @@
   {{end}}
 
   <div class="page shop-layout">
-    <aside class="shop-filters" id="shop-filters">
-      {{template "shop-filters.html" .}}
-    </aside>
+    <div class="shop-filters-col">
+      <input type="checkbox" id="shop-filter-toggle" class="shop-filter-toggle-input" hidden>
+      <label for="shop-filter-toggle" class="shop-filter-toggle">
+        <span>Filters</span>
+        {{if .Filter.ActiveFilterCount}}<span class="shop-filter-toggle-count">{{.Filter.ActiveFilterCount}}</span>{{end}}
+        <span class="shop-filter-toggle-chevron" aria-hidden="true">⌄</span>
+      </label>
+      <aside class="shop-filters" id="shop-filters">
+        {{template "shop-filters.html" .}}
+      </aside>
+    </div>
     <div class="shop-content">
     {{if .Filter.Search}}
     <p class="search-chip">Results for “{{.Filter.Search}}” · <a href="/shop">Clear</a></p>
