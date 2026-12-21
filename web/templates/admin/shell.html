@@ -11,7 +11,7 @@
   <link rel="icon" href="/static/img/logo.png?v=1" type="image/png">
   <link rel="stylesheet" href="/static/css/admin.css?v=27">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
-  <script src="/static/js/admin.js?v=22" defer></script>
+  <script src="/static/js/admin.js?v=23" defer></script>
 </head>
 <body class="admin-body">
 {{end}}
@@ -30,6 +30,7 @@
   <nav class="admin-nav-links" aria-label="Admin">
     <a href="/admin" class="{{if eq .Active "dash"}}is-active{{end}}">Dashboard</a>
     <a href="/admin/products" class="{{if eq .Active "products"}}is-active{{end}}">Products</a>
+    <a href="/admin/categories" class="{{if eq .Active "categories"}}is-active{{end}}">Categories</a>
     <a href="/admin/orders" class="{{if eq .Active "orders"}}is-active{{end}}">Orders <span class="admin-order-badge" data-order-badge hidden>0</span></a>
     <a href="/" target="_blank" rel="noopener">Store</a>
   </nav>
