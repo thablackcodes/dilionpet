@@ -4,6 +4,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/pipthablack/dilionpet/internal/models"
 )
 
 func TestCanonicalURLKeepsUsefulFilters(t *testing.T) {
@@ -48,5 +50,26 @@ func TestTruncateText(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "…") {
 		t.Fatalf("expected ellipsis, got %q", got)
+	}
+}
+
+func TestParseFilterAvailability(t *testing.T) {
+	r := httptest.NewRequest("GET", "/shop?availability=out_of_stock", nil)
+	f := parseFilter(r)
+	if f.Availability != "out_of_stock" {
+		t.Fatalf("Availability = %q, want out_of_stock", f.Availability)
+	}
+	r = httptest.NewRequest("GET", "/shop?availability=bogus", nil)
+	f = parseFilter(r)
+	if f.Availability != "" {
+		t.Fatalf("Availability = %q, want empty", f.Availability)
+	}
+}
+
+func TestBuildShopQueryKeepsAvailability(t *testing.T) {
+	f := models.ProductFilter{Availability: "in_stock"}
+	got := buildShopQuery(f, 1)
+	if !strings.Contains(got, "availability=in_stock") {
+		t.Fatalf("query = %q, want availability=in_stock", got)
 	}
 }
