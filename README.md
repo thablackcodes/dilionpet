@@ -110,6 +110,15 @@ Admin can manage products (create / edit / delete), view all orders by reference
 
 On the product form, "What customers can choose" decides which option sections a category offers: sizes (M/L/XL, 1 bag / half bag), colours, flavours, volume in ml, bag/weight sizes in kg, and can packs. Pick the options you want from the dropdown — the matching section opens below it. The flags are stored per category, so they apply to every product in it. Built-in categories start with their usual options; custom categories start empty. Saving a product with every option cleared removes the override and falls back to the built-in defaults.
 
+### Stock and units
+
+Customers only ever see **In stock** or **Out of stock**. The admin keeps the counts for auditing and low-stock alerts.
+
+- **Dry food** stock is stored in kg. Set **Bag size (kg)** on the product and the stock field switches to bags: enter 2 bags of a 15 kg bag and 30 kg is stored. A 3 kg portion removes 3 kg.
+- **Canned food** stock is stored in pieces (tins). Set **Pieces per pack** and the stock field switches to packs: enter 4 packs of 12 and 48 pieces is stored. Single tins, bundles and full packs all deduct the pieces they contain.
+- Without a bag or pack size the admin form shows the raw kg or pieces, so an old estimate is never relabelled as "bags" or "packs" it may not be.
+- The shop has a weight-range filter (500 g – 2 kg, 2 – 5 kg, 5 – 15 kg, 15 kg & up) that matches any weight option on a product.
+
 
 ## Features
 
@@ -123,7 +132,7 @@ On the product form, "What customers can choose" decides which option sections a
 ## Store contact (on the site)
 
 - **Email:** Dillonpetkennelandstore@gmail.com
-- **WhatsApp:** 07087701706
+- **WhatsApp:** 09159945611
 - **Mayfair:** Ojeyemih Shopping Complex, Mayfair Area, opposite BIG Choice Communication / ACE Supermarket, Ile-Ife — [map](https://share.google/WzHnXCt4DSXBnPrWl)
 - **Aladanla:** Aladanla Line 3 junction, opposite Rot-k Plaza, Ile-Ife — [map](https://share.google/vXHHAoiK7Zq6h6DPW)
 
