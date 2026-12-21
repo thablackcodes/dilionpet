@@ -538,7 +538,7 @@ func (s *OrderService) scanOrderList(ctx context.Context, rows pgx.Rows) ([]mode
 func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.OrderItem, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT oi.id, oi.order_id, oi.product_id, oi.quantity, oi.pack_cans, oi.weight_kg, oi.weight_label, oi.price_per_item, oi.total_price, oi.cage_size, oi.volume_ml, oi.flavor, oi.color, COALESCE(oi.extras, '[]'::jsonb),
-		       p.name, p.per_kg, `+publicImageSQL+`
+		       p.name, p.per_kg, p.category, `+publicImageSQL+`
 		FROM order_items oi
 		JOIN products p ON p.id = oi.product_id
 		WHERE oi.order_id = $1
@@ -552,14 +552,15 @@ func (s *OrderService) loadItems(ctx context.Context, orderID string) ([]models.
 		var item models.OrderItem
 		var name, img string
 		var perKg bool
+		var category models.PetCategory
 		var extras []byte
-		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.WeightLabel, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.VolumeML, &item.Flavor, &item.Color, &extras, &name, &perKg, &img); err != nil {
+		if err := rows.Scan(&item.ID, &item.OrderID, &item.ProductID, &item.Quantity, &item.PackCans, &item.WeightKg, &item.WeightLabel, &item.PricePerItem, &item.TotalPrice, &item.CageSize, &item.VolumeML, &item.Flavor, &item.Color, &extras, &name, &perKg, &category, &img); err != nil {
 			return nil, err
 		}
 		if len(extras) > 0 {
 			_ = json.Unmarshal(extras, &item.Extras)
 		}
-		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, ImageURL: img}
+		item.Product = &models.Product{ID: item.ProductID, Name: name, PerKg: perKg, Category: category, ImageURL: img}
 		items = append(items, item)
 	}
 	return items, rows.Err()
