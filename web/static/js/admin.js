@@ -211,16 +211,23 @@
     if (groupSelect) {
       groupSelect.disabled = false;
       groupSelect.required = true;
-      // Reusing an existing custom category: keep the section it was saved
-      // with instead of making the admin pick it again.
-      if (!groupSelect.value) {
-        const existing = [...(categorySelect?.options || [])].find((o) => o.value === token);
-        if (existing?.dataset.group) groupSelect.value = existing.dataset.group;
+    }
+    // Reusing an existing custom category: select it so its saved options and
+    // shop section are reused instead of starting from an empty set.
+    const existingCustom = [...(categorySelect?.options || [])].find((o) => o.value === token);
+    if (existingCustom) {
+      lastCustomToken = token;
+      if (categorySelect && categorySelect.value !== token) categorySelect.value = token;
+      if (groupSelect && !groupSelect.value && existingCustom.dataset.group) {
+        groupSelect.value = existingCustom.dataset.group;
       }
+      syncOptionsFromCategory();
+      refreshVariantSections();
+      return;
     }
     // Starting a brand-new category: clear the boxes so the defaults of the
     // category currently in the dropdown are not silently applied to it.
-    if (!lastCustomToken) setAllOptions(false);
+    if (token !== lastCustomToken) setAllOptions(false);
     lastCustomToken = token;
     // The hidden category dropdown only needs a valid value; the server stores
     // the typed name. Do not dispatch change here or the boxes reset again.
@@ -324,6 +331,12 @@
     const supportsVolume = () => supports("volume", "volumeOptions");
     const supportsFlavors = () => supports("flavors", "flavorOptions");
     const supportsColors = () => supports("colors", "colorOptions");
+    const packUnit = () => {
+      if (hasCustomCategory()) return { one: "piece", many: "pieces" };
+      return optionData().packUnit === "can"
+        ? { one: "can", many: "cans" }
+        : { one: "piece", many: "pieces" };
+    };
     const sizesSection = variants.querySelector('[data-variant-section="sizes"]');
     const volumeSection = variants.querySelector('[data-variant-section="volume"]');
     const weightSection = variants.querySelector('[data-variant-section="weight"]');
@@ -384,10 +397,10 @@
         const cans = parseInt(row.querySelector('[name="pack_cans"]')?.value, 10);
         const price = parseFloat(row.querySelector('[name="pack_price"]')?.value);
         if (!cans || cans < 1 || Number.isNaN(price) || price < 0) {
-          el.textContent = "Price per can shows here";
+          el.textContent = "Price per " + packUnit().one + " shows here";
           return;
         }
-        el.textContent = naira(price / cans) + " / can";
+        el.textContent = naira(price / cans) + " / " + packUnit().one;
       });
     }
 
@@ -413,8 +426,37 @@
       if (templateInput) templateInput.placeholder = placeholder;
     }
 
+    function syncPackCopy() {
+      const unit = packUnit();
+      const canned = unit.one === "can";
+      const toggle = optionFieldset?.querySelector('[data-option-toggle="cans"]');
+      if (toggle) toggle.textContent = canned ? "Can packs" : "Pieces & packs";
+      const legend = cansSection?.querySelector("[data-pack-legend]");
+      if (legend) legend.textContent = canned ? "Can packs" : "Pieces & packs";
+      const hint = cansSection?.querySelector("[data-pack-hint]");
+      if (hint) {
+        hint.textContent = canned
+          ? "Enter the pack price. A ₦15,000 6-can pack shows as ₦2,500 / can to customers."
+          : "Enter the pack price. A ₦15,000 pack of 10 shows as ₦1,500 / piece to customers.";
+      }
+      cansSection?.querySelectorAll("[data-pack-units-label]").forEach((el) => {
+        el.textContent = canned ? "Cans per pack" : "Pieces per pack";
+      });
+      cansSection?.querySelectorAll("[data-pack-add]").forEach((el) => {
+        el.textContent = canned ? "+ Add can pack" : "+ Add pack";
+      });
+      const empty = cansSection?.querySelector("[data-pack-empty]");
+      if (empty) {
+        empty.textContent = canned
+          ? "No can packs — the single-can price is used."
+          : "No packs — the single-piece price is used.";
+      }
+    }
+
     function syncFields() {
-      const canned = supportsCans();
+      syncPackCopy();
+      const hasPacks = supportsCans();
+      const cannedUnit = packUnit().one === "can";
       const hasSizeRows = supportsSizes() && sizesSection.querySelectorAll(".admin-variant-row").length > 0;
       const hasVolumeRows = supportsVolume() && volumeSection?.querySelectorAll(".admin-variant-row").length > 0;
       const hasWeights = supportsWeights() && weightSection.querySelectorAll(".admin-variant-row").length > 0;
@@ -422,26 +464,32 @@
       if (baseFields) baseFields.hidden = hasSizeRows || hasVolumeRows;
       showSection(unitPriceField, !derivedPrice);
       showSection(stockField, !hasSizeRows && !hasVolumeRows);
-      if (priceLabel) priceLabel.textContent = canned ? "Single can price (₦)" : "Price per unit (₦)";
+      if (priceLabel) priceLabel.textContent = cannedUnit ? "Single can price (₦)" : hasPacks ? "Single piece price (₦)" : "Price per unit (₦)";
       if (priceHint) {
         priceHint.hidden = derivedPrice;
-        priceHint.textContent = canned ? "The price of one can. Add optional multi-can packs below." : "The price customers pay for one unit.";
+        priceHint.textContent = cannedUnit
+          ? "The price of one can. Add optional multi-can packs below."
+          : hasPacks
+            ? "The price of one piece. Add optional packs below."
+            : "The price customers pay for one unit.";
       }
       const bagStock = hasWeights && [...(weightSection?.querySelectorAll("[data-weight-kind]") || [])].some((el) => el.value === "bag");
-      if (quantityLabel) quantityLabel.textContent = canned ? "Total stock (cans)" : bagStock ? "Total stock (bags)" : hasWeights ? "Total stock (kg)" : "Quantity in stock";
+      if (quantityLabel) quantityLabel.textContent = cannedUnit ? "Total stock (cans)" : hasPacks ? "Total stock (pieces)" : bagStock ? "Total stock (bags)" : hasWeights ? "Total stock (kg)" : "Quantity in stock";
       if (stockInput) {
         stockInput.step = hasWeights ? "0.001" : "1";
         stockInput.inputMode = hasWeights ? "decimal" : "numeric";
       }
       if (stockHint) {
         stockHint.hidden = hasSizeRows || hasVolumeRows;
-        stockHint.textContent = canned
+        stockHint.textContent = cannedUnit
           ? "Enter the total number of cans in stock, e.g. 24 for four 6-can packs."
-          : hasWeights
-            ? bagStock
-              ? "Enter how many 1-bag units you have, e.g. 30. A half bag uses 0.5 of this stock."
-              : "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
-            : "Enter how many units you have in stock.";
+          : hasPacks
+            ? "Enter the total number of pieces in stock, e.g. 40 for four 10-piece packs."
+            : hasWeights
+              ? bagStock
+                ? "Enter how many 1-bag units you have, e.g. 30. A half bag uses 0.5 of this stock."
+                : "Enter the total kg available, e.g. 30 kg. All pack sizes use this stock."
+              : "Enter how many units you have in stock.";
       }
       syncPerCan();
       syncWeightRows();
@@ -467,6 +515,7 @@
         volumeSection.querySelector('[data-variant-rows="volume"]').appendChild(variants.querySelector('[data-variant-template="volume"]').content.firstElementChild.cloneNode(true));
       }
       syncSizeCopy();
+      syncPackCopy();
       updateEmpty();
       syncFields();
     }
