@@ -5,14 +5,41 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{.Title}}</title>
-  <meta name="description" content="DPK Petstore — pet food, gear, and care. Shop online or visit our Mayfair and Aladanla stores.">
+  <meta name="description" content="{{.Description}}">
+  {{if .NoIndex}}
+  <meta name="robots" content="noindex, nofollow">
+  {{else}}
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  {{end}}
+  <link rel="canonical" href="{{.Canonical}}">
+  <meta property="og:site_name" content="DPK Petstore">
+  <meta property="og:type" content="{{.OGType}}">
+  <meta property="og:title" content="{{.Title}}">
+  <meta property="og:description" content="{{.Description}}">
+  <meta property="og:url" content="{{.Canonical}}">
+  <meta property="og:image" content="{{.OGImage}}">
+  <meta property="og:locale" content="en_NG">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{.Title}}">
+  <meta name="twitter:description" content="{{.Description}}">
+  <meta name="twitter:image" content="{{.OGImage}}">
+  <meta name="theme-color" content="#f5b301">
+  {{if .GoogleVerification}}<meta name="google-site-verification" content="{{.GoogleVerification}}">{{end}}
+  {{if .GAMeasurementID}}<script async src="https://www.googletagmanager.com/gtag/js?id={{.GAMeasurementID}}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '{{.GAMeasurementID}}');
+  </script>
+  {{end}}{{range .JSONLD}}{{if .}}<script type="application/ld+json">{{.}}</script>{{end}}{{end}}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="icon" href="/static/img/logo.png?v=1" type="image/png">
-  <link rel="stylesheet" href="/static/css/site.css?v=80">
+  <link rel="stylesheet" href="/static/css/site.css?v=82">
   <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
-  <script src="/static/js/cart.js?v=45" defer></script>
+  <script src="/static/js/cart.js?v=46" defer></script>
   <script src="/static/js/site.js?v=38" defer></script>
 </head>
 <body{{if .ClearCart}} data-clear-cart="1"{{end}}>
