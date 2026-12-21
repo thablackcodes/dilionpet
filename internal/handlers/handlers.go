@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -33,6 +35,17 @@ type Handlers struct {
 	UploadDir string
 	Reload    bool
 	Logger    *slog.Logger
+	// SiteURL is the public origin (https://www.dilionpet.com.ng). When empty the
+	// request host is used instead.
+	SiteURL string
+	// GoogleVerification is the Search Console HTML-tag token, if configured.
+	GoogleVerification string
+	// GAMeasurementID enables the Google Analytics 4 snippet when set.
+	GAMeasurementID string
+	// IndexNowKey enables Bing/Yandex instant indexing when set.
+	IndexNowKey string
+	// Production gates outbound search-engine pings.
+	Production bool
 
 	LookupIP      *middleware.Limiter
 	LookupEmail   *middleware.Limiter
@@ -69,7 +82,393 @@ type pageData struct {
 	Testimonials    []models.Testimonial
 	TransferAccount models.TransferAccount
 	Contact         models.ContactInfo
+	Stores          []models.StoreLocation
+	Store           models.StoreLocation
+	Related         []models.Product
 	Year            int
+
+	// SEO metadata. Handlers may override any of these; render fills the rest.
+	Description        string
+	Canonical          string
+	OGImage            string
+	OGType             string
+	NoIndex            bool
+	JSONLD             []template.JS
+	SiteURL            string
+	GoogleVerification string
+	GAMeasurementID    string
+}
+
+const defaultDescription = "DPK Petstore — pet food, gear, and everyday care in Ile-Ife, Osun State. Shop online or visit our Mayfair and Aladanla stores."
+
+// baseURL returns the public origin used for canonical links, sitemaps and
+// structured data. The configured SITE_URL wins; otherwise the request host is
+// used so local development still produces working absolute URLs.
+func (h *Handlers) baseURL(r *http.Request) string {
+	if h.SiteURL != "" {
+		return strings.TrimRight(h.SiteURL, "/")
+	}
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	if proto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); proto != "" {
+		scheme = strings.ToLower(proto)
+	}
+	host := r.Host
+	if forwarded := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); forwarded != "" {
+		host = forwarded
+	}
+	if host == "" {
+		host = "localhost"
+	}
+	return scheme + "://" + host
+}
+
+// canonicalURL keeps only the filters that change which products are listed and
+// drops sort order and tracking parameters, so the same page is not indexed
+// under several URLs.
+func canonicalURL(base string, r *http.Request) string {
+	query := url.Values{}
+	for _, key := range []string{"group", "category", "q", "page"} {
+		if value := strings.TrimSpace(r.URL.Query().Get(key)); value != "" {
+			query.Set(key, value)
+		}
+	}
+	path := r.URL.Path
+	if path == "" {
+		path = "/"
+	}
+	if encoded := query.Encode(); encoded != "" {
+		return base + path + "?" + encoded
+	}
+	return base + path
+}
+
+// absoluteMediaURL turns a stored image path into a full URL for Open Graph and
+// structured data.
+func absoluteMediaURL(base, image string) string {
+	image = strings.TrimSpace(image)
+	if image == "" {
+		return ""
+	}
+	if strings.HasPrefix(image, "http://") || strings.HasPrefix(image, "https://") {
+		return image
+	}
+	if strings.HasPrefix(image, "/") {
+		return base + image
+	}
+	return base + "/" + image
+}
+
+// jsonLD marshals a value for a JSON-LD script tag. json.Marshal escapes HTML
+// characters, so product text cannot break out of the script element.
+func jsonLD(v any) template.JS {
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return template.JS(encoded)
+}
+
+// siteJSONLD is the store identity and site search markup included on every
+// page: it helps Google connect the domain, business name and two shop
+// locations, and enables the sitelinks search box where Google chooses to show
+// it.
+func whatsappPhone(contact models.ContactInfo) string {
+	phone := strings.TrimSpace(contact.WhatsApp)
+	if strings.HasPrefix(phone, "0") {
+		return "+234" + strings.TrimPrefix(phone, "0")
+	}
+	return phone
+}
+
+func postalAddress(raw string) map[string]any {
+	return map[string]any{
+		"@type":           "PostalAddress",
+		"streetAddress":   raw,
+		"addressLocality": "Ile-Ife",
+		"addressRegion":   "Osun State",
+		"addressCountry":  "NG",
+	}
+}
+
+func siteJSONLD(base string, contact models.ContactInfo) []template.JS {
+	logo := base + "/static/img/logo.png"
+	phone := whatsappPhone(contact)
+	address := postalAddress
+	// Each shop is a LocalBusiness in its own right, so Google can match the
+	// two physical stores. The first one doubles as the main business address.
+	departments := make([]map[string]any, 0, len(contact.Locations))
+	for _, loc := range contact.Locations {
+		storeURL := base + "/stores/" + loc.Slug
+		department := map[string]any{
+			"@type":     "PetStore",
+			"@id":       base + "/#store-" + loc.Slug,
+			"name":      "DPK Petstore " + loc.Name,
+			"address":   address(loc.Address),
+			"telephone": phone,
+			"url":       storeURL,
+			"image":     logo,
+			"parentOrganization": map[string]any{
+				"@id": base + "/#store",
+			},
+		}
+		if len(loc.OpeningHours) > 0 {
+			department["openingHours"] = loc.OpeningHours
+		}
+		departments = append(departments, department)
+	}
+	store := map[string]any{
+		"@context":           "https://schema.org",
+		"@type":              "PetStore",
+		"@id":                base + "/#store",
+		"name":               "DPK Petstore",
+		"alternateName":      "Dilion Pet Store & Kennel",
+		"url":                base + "/",
+		"logo":               logo,
+		"image":              logo,
+		"description":        defaultDescription,
+		"email":              contact.Email,
+		"telephone":          phone,
+		"priceRange":         "₦₦",
+		"currenciesAccepted": "NGN",
+		"paymentAccepted":    "Cash, Bank Transfer",
+		"areaServed":         "Ile-Ife, Osun State, Nigeria",
+		"department":         departments,
+	}
+	if len(contact.Locations) > 0 {
+		store["address"] = address(contact.Locations[0].Address)
+	}
+	site := map[string]any{
+		"@context":  "https://schema.org",
+		"@type":     "WebSite",
+		"@id":       base + "/#website",
+		"url":       base + "/",
+		"name":      "DPK Petstore",
+		"publisher": map[string]any{"@id": base + "/#store"},
+		"potentialAction": map[string]any{
+			"@type": "SearchAction",
+			"target": map[string]any{
+				"@type":       "EntryPoint",
+				"urlTemplate": base + "/shop?q={search_term_string}",
+			},
+			"query-input": "required name=search_term_string",
+		},
+	}
+	return []template.JS{jsonLD(store), jsonLD(site)}
+}
+
+func roundMoney(v float64) float64 {
+	return math.Round(v*100) / 100
+}
+
+// truncateText collapses whitespace and cuts text to a meta-description length
+// without splitting a multi-byte character.
+func truncateText(s string, limit int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	runes := []rune(s)
+	if limit <= 0 || len(runes) <= limit {
+		return s
+	}
+	cut := runes[:limit]
+	// Prefer ending on a word boundary.
+	if idx := strings.LastIndex(string(cut), " "); idx > limit/2 {
+		return strings.TrimRight(string(cut[:idx]), " ,.;:") + "…"
+	}
+	return strings.TrimRight(string(cut), " ,.;:") + "…"
+}
+
+func productListJSONLD(base string, products []models.Product) template.JS {
+	if len(products) == 0 {
+		return ""
+	}
+	items := make([]map[string]any, 0, len(products))
+	for i, p := range products {
+		items = append(items, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"url":      base + "/products/" + p.ID,
+			"name":     p.Name,
+		})
+	}
+	return jsonLD(map[string]any{
+		"@context":        "https://schema.org",
+		"@type":           "ItemList",
+		"itemListElement": items,
+	})
+}
+
+func productJSONLD(base, canonical string, p *models.Product) template.JS {
+	if p == nil {
+		return ""
+	}
+	images := make([]string, 0, len(p.Images)+1)
+	addImage := func(raw string) {
+		u := absoluteMediaURL(base, raw)
+		if u == "" {
+			return
+		}
+		for _, existing := range images {
+			if existing == u {
+				return
+			}
+		}
+		images = append(images, u)
+	}
+	addImage(p.ImageURL)
+	for _, img := range p.Images {
+		addImage(img.ImageURL)
+	}
+
+	prices := []float64{p.Price}
+	for _, size := range p.Sizes {
+		prices = append(prices, size.Price)
+	}
+	for _, vol := range p.Volumes {
+		prices = append(prices, vol.Price)
+	}
+	for _, pack := range p.Packs {
+		prices = append(prices, pack.Price)
+	}
+	for _, weight := range p.Weights {
+		prices = append(prices, weight.Price)
+	}
+	low, high := prices[0], prices[0]
+	for _, price := range prices[1:] {
+		if price < low {
+			low = price
+		}
+		if price > high {
+			high = price
+		}
+	}
+	low, high = roundMoney(low), roundMoney(high)
+
+	availability := "https://schema.org/OutOfStock"
+	if p.InStock {
+		availability = "https://schema.org/InStock"
+	}
+	seller := map[string]any{"@type": "Organization", "name": "DPK Petstore"}
+	var offers map[string]any
+	if high > low {
+		offers = map[string]any{
+			"@type":         "AggregateOffer",
+			"priceCurrency": "NGN",
+			"lowPrice":      low,
+			"highPrice":     high,
+			"offerCount":    len(prices),
+			"availability":  availability,
+			"url":           canonical,
+			"seller":        seller,
+		}
+	} else {
+		offers = map[string]any{
+			"@type":         "Offer",
+			"priceCurrency": "NGN",
+			"price":         low,
+			"availability":  availability,
+			"itemCondition": "https://schema.org/NewCondition",
+			"url":           canonical,
+			"seller":        seller,
+		}
+	}
+	product := map[string]any{
+		"@context": "https://schema.org",
+		"@type":    "Product",
+		"@id":      canonical + "#product",
+		"name":     p.Name,
+		"sku":      p.ID,
+		"url":      canonical,
+		"category": p.Category.Label(),
+		"brand":    map[string]any{"@type": "Brand", "name": "DPK Petstore"},
+		"offers":   offers,
+	}
+	if p.Description != "" {
+		product["description"] = p.Description
+	}
+	if len(images) > 0 {
+		product["image"] = images
+	}
+	if p.RatingCount > 0 {
+		product["aggregateRating"] = map[string]any{
+			"@type":       "AggregateRating",
+			"ratingValue": math.Round(p.RatingAvg*10) / 10,
+			"reviewCount": p.RatingCount,
+			"bestRating":  5,
+			"worstRating": 1,
+		}
+	}
+	return jsonLD(product)
+}
+
+func productBreadcrumbJSONLD(base, canonical string, p *models.Product) template.JS {
+	if p == nil {
+		return ""
+	}
+	return jsonLD(map[string]any{
+		"@context": "https://schema.org",
+		"@type":    "BreadcrumbList",
+		"itemListElement": []map[string]any{
+			{"@type": "ListItem", "position": 1, "name": "Home", "item": base + "/"},
+			{"@type": "ListItem", "position": 2, "name": "Shop", "item": base + "/shop"},
+			{"@type": "ListItem", "position": 3, "name": p.Category.Label(), "item": base + "/shop?category=" + url.QueryEscape(string(p.Category))},
+			{"@type": "ListItem", "position": 4, "name": p.Name, "item": canonical},
+		},
+	})
+}
+
+func storeJSONLD(base string, loc models.StoreLocation, phone string) template.JS {
+	storeURL := base + "/stores/" + loc.Slug
+	store := map[string]any{
+		"@context":  "https://schema.org",
+		"@type":     "PetStore",
+		"@id":       base + "/#store-" + loc.Slug,
+		"name":      "DPK Petstore " + loc.Name,
+		"url":       storeURL,
+		"image":     base + "/static/img/logo.png",
+		"telephone": phone,
+		"address":   postalAddress(loc.Address),
+		"parentOrganization": map[string]any{
+			"@id": base + "/#store",
+		},
+	}
+	if loc.MapURL != "" {
+		store["hasMap"] = loc.MapURL
+	}
+	if len(loc.OpeningHours) > 0 {
+		store["openingHours"] = loc.OpeningHours
+	}
+	return jsonLD(store)
+}
+
+func storeBreadcrumbJSONLD(base, canonical string, loc models.StoreLocation) template.JS {
+	return jsonLD(map[string]any{
+		"@context": "https://schema.org",
+		"@type":    "BreadcrumbList",
+		"itemListElement": []map[string]any{
+			{"@type": "ListItem", "position": 1, "name": "Home", "item": base + "/"},
+			{"@type": "ListItem", "position": 2, "name": "Stores", "item": base + "/stores"},
+			{"@type": "ListItem", "position": 3, "name": "DPK Petstore " + loc.Name, "item": canonical},
+		},
+	})
+}
+
+func storeListJSONLD(base string, contact models.ContactInfo) template.JS {
+	items := make([]map[string]any, 0, len(contact.Locations))
+	for i, loc := range contact.Locations {
+		items = append(items, map[string]any{
+			"@type":    "ListItem",
+			"position": i + 1,
+			"url":      base + "/stores/" + loc.Slug,
+			"name":     "DPK Petstore " + loc.Name,
+		})
+	}
+	return jsonLD(map[string]any{
+		"@context":        "https://schema.org",
+		"@type":           "ItemList",
+		"itemListElement": items,
+	})
 }
 
 func LoadTemplates(dir string) (*template.Template, error) {
@@ -180,6 +579,9 @@ func LoadTemplates(dir string) (*template.Template, error) {
 		},
 		"categoryLabel": func(c models.PetCategory) string {
 			return c.Label()
+		},
+		"shopGroupLabel": func(id string) string {
+			return models.ShopGroupByID(id).Label
 		},
 		// imgThumb asks the photo endpoint for the card-sized copy. Remote URLs
 		// (and anything not served by us) are left untouched.
@@ -303,6 +705,33 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, name string, d
 	data.Contact = models.DefaultContact()
 	data.TransferAccount = models.DefaultTransferAccount()
 
+	// SEO defaults. Page handlers can override the description, canonical and
+	// Open Graph image; everything else is derived here.
+	base := h.baseURL(r)
+	data.SiteURL = base
+	if data.Description == "" {
+		data.Description = defaultDescription
+	}
+	if data.Canonical == "" {
+		data.Canonical = canonicalURL(base, r)
+	}
+	if data.OGType == "" {
+		data.OGType = "website"
+	}
+	if data.OGImage == "" {
+		data.OGImage = base + "/static/img/sofa-pets.jpg?v=7"
+	}
+	// Private or transactional pages should never appear in search results.
+	switch name {
+	case "cart.html", "checkout.html", "order.html", "orders.html":
+		data.NoIndex = true
+	}
+	data.GAMeasurementID = h.GAMeasurementID
+	data.GoogleVerification = h.GoogleVerification
+	// Store + WebSite markup belongs on every page; page-specific markup (for
+	// example a Product) is appended by the handler.
+	data.JSONLD = append(siteJSONLD(base, data.Contact), data.JSONLD...)
+
 	tmpl := h.Tmpl
 	if h.Reload && h.TmplDir != "" {
 		fresh, err := LoadTemplates(h.TmplDir)
@@ -333,6 +762,213 @@ func (h *Handlers) isHTMX(r *http.Request) bool {
 	return r.Header.Get("HX-Request") == "true"
 }
 
+// Robots tells crawlers what to index and points them at the sitemap.
+func (h *Handlers) Robots(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	fmt.Fprintf(w, `User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /cart
+Disallow: /checkout
+Disallow: /orders
+Disallow: /order/
+Disallow: /search/
+Disallow: /*?q=
+
+Sitemap: %s/sitemap.xml
+`, h.baseURL(r))
+}
+
+type sitemapEntry struct {
+	Loc        string `xml:"loc"`
+	LastMod    string `xml:"lastmod,omitempty"`
+	ChangeFreq string `xml:"changefreq,omitempty"`
+	Priority   string `xml:"priority,omitempty"`
+}
+
+type sitemapURLSet struct {
+	XMLName xml.Name       `xml:"urlset"`
+	XMLNS   string         `xml:"xmlns,attr"`
+	URLs    []sitemapEntry `xml:"url"`
+}
+
+// Sitemap lists the pages Google should crawl: the main pages, shop sections,
+// categories and every product.
+func (h *Handlers) Sitemap(w http.ResponseWriter, r *http.Request) {
+	base := h.baseURL(r)
+	latest := time.Time{}
+	if t, err := h.Products.LatestProductUpdate(r.Context()); err != nil {
+		h.Logger.Error("sitemap lastmod", "err", err)
+	} else {
+		latest = t
+	}
+	lastmod := ""
+	if !latest.IsZero() {
+		lastmod = latest.Format("2006-01-02")
+	}
+	entries := []sitemapEntry{
+		{Loc: base + "/", LastMod: lastmod, ChangeFreq: "daily", Priority: "1.0"},
+		{Loc: base + "/shop", LastMod: lastmod, ChangeFreq: "daily", Priority: "0.9"},
+		{Loc: base + "/stores", ChangeFreq: "monthly", Priority: "0.7"},
+		{Loc: base + "/about", ChangeFreq: "monthly", Priority: "0.5"},
+		{Loc: base + "/tips", ChangeFreq: "monthly", Priority: "0.6"},
+		{Loc: base + "/reviews", ChangeFreq: "monthly", Priority: "0.5"},
+	}
+	for _, loc := range models.DefaultContact().Locations {
+		entries = append(entries, sitemapEntry{
+			Loc:        base + "/stores/" + loc.Slug,
+			ChangeFreq: "monthly",
+			Priority:   "0.7",
+		})
+	}
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		seen[entry.Loc] = true
+	}
+	add := func(loc, freq, priority string) {
+		if loc == "" || seen[loc] {
+			return
+		}
+		seen[loc] = true
+		entries = append(entries, sitemapEntry{Loc: loc, ChangeFreq: freq, Priority: priority})
+	}
+	for _, group := range models.ShopGroups() {
+		add(base+"/shop?group="+url.QueryEscape(group.ID), "weekly", "0.7")
+	}
+	categories, err := h.Products.SitemapCategories(r.Context())
+	if err != nil {
+		h.Logger.Error("sitemap categories", "err", err)
+	}
+	for _, category := range categories {
+		add(base+"/shop?category="+url.QueryEscape(category), "weekly", "0.6")
+	}
+	products, err := h.Products.SitemapProducts(r.Context())
+	if err != nil {
+		h.Logger.Error("sitemap products", "err", err)
+	}
+	for _, product := range products {
+		loc := base + "/products/" + product.ID
+		if seen[loc] {
+			continue
+		}
+		seen[loc] = true
+		entry := sitemapEntry{Loc: loc, ChangeFreq: "weekly", Priority: "0.8"}
+		modified := product.UpdatedAt
+		if modified.IsZero() {
+			modified = product.CreatedAt
+		}
+		if !modified.IsZero() {
+			entry.LastMod = modified.Format("2006-01-02")
+		}
+		entries = append(entries, entry)
+	}
+
+	doc := sitemapURLSet{XMLNS: "http://www.sitemaps.org/schemas/sitemap/0.9", URLs: entries}
+	body, err := xml.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		h.Logger.Error("sitemap encode", "err", err)
+		http.Error(w, "something went wrong", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write([]byte(xml.Header))
+	_, _ = w.Write(body)
+}
+
+func (h *Handlers) NotFound(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+	h.render(w, r, "404.html", pageData{
+		Title:       "Page not found — DPK Petstore",
+		Description: "That page does not exist. Browse the DPK Petstore shop for pet food, supplies and everyday care in Ile-Ife.",
+		NoIndex:     true,
+	})
+}
+
+func (h *Handlers) Stores(w http.ResponseWriter, r *http.Request) {
+	contact := models.DefaultContact()
+	h.render(w, r, "stores.html", pageData{
+		Title:       "Pet Shops in Ile-Ife — Mayfair & Aladanla | DPK Petstore",
+		Description: "DPK Petstore has two shops in Ile-Ife, Osun State: Mayfair and Aladanla. Get directions, find the address, or chat on WhatsApp about stock.",
+		ActiveNav:   "stores",
+		Stores:      contact.Locations,
+		JSONLD:      []template.JS{storeListJSONLD(h.baseURL(r), contact)},
+	})
+}
+
+func (h *Handlers) StoreDetail(w http.ResponseWriter, r *http.Request) {
+	slug := chi.URLParam(r, "id")
+	contact := models.DefaultContact()
+	loc, ok := contact.Store(slug)
+	if !ok {
+		h.NotFound(w, r)
+		return
+	}
+	base := h.baseURL(r)
+	canonical := base + "/stores/" + loc.Slug
+	description := strings.TrimSpace(loc.Blurb)
+	if description == "" {
+		description = "Visit the DPK Petstore " + loc.Name + " store in Ile-Ife, Osun State for pet food, supplies and care."
+	}
+	h.render(w, r, "store.html", pageData{
+		Title:       "DPK Petstore " + loc.Name + " — Pet Shop in Ile-Ife",
+		Description: truncateText(description, 160),
+		Canonical:   canonical,
+		OGImage:     absoluteMediaURL(base, loc.MapURL),
+		ActiveNav:   "stores",
+		Store:       loc,
+		Stores:      contact.Locations,
+		JSONLD: []template.JS{
+			storeJSONLD(base, loc, whatsappPhone(contact)),
+			storeBreadcrumbJSONLD(base, canonical, loc),
+		},
+	})
+}
+
+func (h *Handlers) IndexNowKeyFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = fmt.Fprint(w, h.IndexNowKey)
+}
+
+// pingIndexNow notifies Bing/Yandex instant indexing about the product URL
+// after it is created or changed. It is a fire-and-forget POST with a timeout;
+// failures are logged and never block the admin response.
+func (h *Handlers) pingIndexNow(urls ...string) {
+	if !h.Production || h.IndexNowKey == "" || h.SiteURL == "" || len(urls) == 0 {
+		return
+	}
+	payload := map[string]any{
+		"host":        strings.TrimSuffix(h.SiteURL, "/"),
+		"key":         h.IndexNowKey,
+		"keyLocation": strings.TrimSuffix(h.SiteURL, "/") + "/" + h.IndexNowKey + ".txt",
+		"urlList":     urls,
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.indexnow.org/indexnow", bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			h.Logger.Warn("indexnow ping", "err", err)
+			return
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			h.Logger.Warn("indexnow ping status", "status", resp.StatusCode)
+		}
+	}()
+}
+
 func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
 	featured, err := h.Products.Featured(r.Context(), 5)
 	if err != nil {
@@ -341,10 +977,13 @@ func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render(w, r, "home.html", pageData{
-		Title:        "DPK Petstore",
+		Title:        "DPK Petstore — Pet Food, Supplies & Care in Ile-Ife",
+		Description:  "Shop pet food, toys, cages, grooming and health care in Ile-Ife, Osun State. DPK Petstore has two stores — Mayfair and Aladanla — plus online ordering.",
 		ActiveNav:    "home",
 		Products:     featured,
 		Testimonials: defaultTestimonials(),
+		OGImage:      h.baseURL(r) + "/static/img/sofa-pets.jpg?v=7",
+		JSONLD:       []template.JS{productListJSONLD(h.baseURL(r), featured)},
 	})
 }
 
@@ -406,17 +1045,37 @@ func (h *Handlers) Shop(w http.ResponseWriter, r *http.Request) {
 			featured = nil
 		}
 	}
+	title := "Shop Pet Food & Supplies in Ile-Ife"
+	description := "Browse pet food, toys, cages, grooming, health care and accessories at DPK Petstore in Ile-Ife, Osun State. Order online or visit our Mayfair and Aladanla stores."
+	if f.Search != "" {
+		title = "Search results for “" + f.Search + "”"
+		description = "Products matching “" + f.Search + "” at DPK Petstore in Ile-Ife."
+	} else if f.Category != "" {
+		categoryLabel := models.PetCategory(f.Category).Label()
+		title = categoryLabel + " in Ile-Ife"
+		description = "Shop " + strings.ToLower(categoryLabel) + " at DPK Petstore in Ile-Ife, Osun State. Order online or visit our Mayfair and Aladanla stores."
+	} else if group.ID != "" {
+		title = group.Label + " for Pets in Ile-Ife"
+		if group.Lede != "" {
+			description = group.Lede + " Shop " + strings.ToLower(group.Label) + " at DPK Petstore in Ile-Ife."
+		}
+	}
 	data := pageData{
-		Title:      "Shop — DPK Petstore",
-		ActiveNav:  "shop",
-		Products:   products,
-		Filter:     f,
-		ShopGroup:  group,
-		Featured:   featured,
-		Total:      total,
-		TotalPages: page.TotalPages(total),
-		FromItem:   from,
-		ToItem:     to,
+		Title:       title + " — DPK Petstore",
+		Description: description,
+		ActiveNav:   "shop",
+		Products:    products,
+		Filter:      f,
+		ShopGroup:   group,
+		Featured:    featured,
+		Total:       total,
+		TotalPages:  page.TotalPages(total),
+		FromItem:    from,
+		ToItem:      to,
+		// Internal search results are useful to shoppers but thin for Google;
+		// keep them out of the index and let the real category pages rank.
+		NoIndex: f.Search != "",
+		JSONLD:  []template.JS{productListJSONLD(h.baseURL(r), products)},
 	}
 	if h.isHTMX(r) {
 		h.render(w, r, "product-grid.html", data)
@@ -494,10 +1153,33 @@ func (h *Handlers) ProductDetail(w http.ResponseWriter, r *http.Request) {
 	} else {
 		p.MyRating = my
 	}
+	base := h.baseURL(r)
+	canonical := base + "/products/" + p.ID
+	description := strings.TrimSpace(p.Description)
+	if description == "" {
+		description = p.Name + " from DPK Petstore in Ile-Ife. Shop " + strings.ToLower(p.Category.Label()) + " online or visit our Mayfair and Aladanla stores."
+	}
+	ogImage := absoluteMediaURL(base, p.ImageURL)
+	if ogImage == "" && len(p.Images) > 0 {
+		ogImage = absoluteMediaURL(base, p.Images[0].ImageURL)
+	}
+	related, err := h.Products.Related(r.Context(), p.ID, p.Category, 4)
+	if err != nil {
+		h.Logger.Error("related products", "err", err)
+	}
 	h.render(w, r, "product.html", pageData{
-		Title:     p.Name + " — DPK Petstore",
-		ActiveNav: "shop",
-		Product:   p,
+		Title:       p.Name + " — " + p.Category.Label() + " | DPK Petstore",
+		Description: truncateText(description, 160),
+		Canonical:   canonical,
+		OGImage:     ogImage,
+		OGType:      "product",
+		ActiveNav:   "shop",
+		Product:     p,
+		Related:     related,
+		JSONLD: []template.JS{
+			productJSONLD(base, canonical, p),
+			productBreadcrumbJSONLD(base, canonical, p),
+		},
 	})
 }
 
@@ -543,14 +1225,16 @@ func (h *Handlers) RateProduct(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) About(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "about.html", pageData{
-		Title:     "About — DPK Petstore",
-		ActiveNav: "about",
+		Title:       "About DPK Petstore — Pet Shop in Ile-Ife",
+		Description: "Meet DPK Petstore, a family-run pet shop with stores in Mayfair and Aladanla, Ile-Ife. Pet food, supplies, grooming and friendly care advice.",
+		ActiveNav:   "about",
 	})
 }
 
 func (h *Handlers) Testimonials(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "testimonials.html", pageData{
-		Title:        "Reviews — DPK Petstore",
+		Title:        "Customer Reviews — DPK Petstore",
+		Description:  "Read what pet owners in Ile-Ife say about DPK Petstore pet food, supplies and service.",
 		ActiveNav:    "reviews",
 		Testimonials: defaultTestimonials(),
 	})
@@ -558,8 +1242,9 @@ func (h *Handlers) Testimonials(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handlers) PetTips(w http.ResponseWriter, r *http.Request) {
 	h.render(w, r, "tips.html", pageData{
-		Title:     "Pet Care Tips — DPK Petstore",
-		ActiveNav: "tips",
+		Title:       "Pet Care Tips — DPK Petstore",
+		Description: "Practical pet care guides from DPK Petstore in Ile-Ife: feeding, grooming, health and everyday care for dogs and cats.",
+		ActiveNav:   "tips",
 	})
 }
 
