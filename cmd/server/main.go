@@ -88,21 +88,26 @@ func main() {
 	_ = os.MkdirAll(uploadDir, 0o755)
 
 	h := &handlers.Handlers{
-		Products:      products,
-		Carts:         carts,
-		Orders:        orders,
-		Sessions:      sessionManager,
-		Tmpl:          tmpl,
-		TmplDir:       tmplDir,
-		UploadDir:     uploadDir,
-		Reload:        cfg.Env != "production",
-		Logger:        logger,
-		LookupIP:      appmw.NewLimiter(8, time.Minute),
-		LookupEmail:   appmw.NewLimiter(12, time.Hour),
-		CheckoutLimit: appmw.NewLimiter(8, 10*time.Minute),
-		RateLimit:     appmw.NewLimiter(30, 10*time.Minute),
-		LoginLimit:    appmw.NewLimiter(8, 15*time.Minute),
-		OrdersLive:    handlers.NewOrderHub(),
+		Products:           products,
+		Carts:              carts,
+		Orders:             orders,
+		Sessions:           sessionManager,
+		Tmpl:               tmpl,
+		TmplDir:            tmplDir,
+		UploadDir:          uploadDir,
+		Reload:             cfg.Env != "production",
+		Logger:             logger,
+		SiteURL:            cfg.SiteURL,
+		GoogleVerification: cfg.GoogleVerification,
+		GAMeasurementID:    cfg.GAMeasurementID,
+		IndexNowKey:        cfg.IndexNowKey,
+		Production:         cfg.Production,
+		LookupIP:           appmw.NewLimiter(8, time.Minute),
+		LookupEmail:        appmw.NewLimiter(12, time.Hour),
+		CheckoutLimit:      appmw.NewLimiter(8, 10*time.Minute),
+		RateLimit:          appmw.NewLimiter(30, 10*time.Minute),
+		LoginLimit:         appmw.NewLimiter(8, 15*time.Minute),
+		OrdersLive:         handlers.NewOrderHub(),
 	}
 
 	outer := chi.NewRouter()
@@ -119,6 +124,8 @@ func main() {
 	fileServer := cacheStatic(http.FileServer(http.Dir(staticDir)))
 	outer.Handle("/static/*", http.StripPrefix("/static/", fileServer))
 	outer.Get("/media/products/{id}", h.ProductPhoto)
+	outer.Get("/robots.txt", h.Robots)
+	outer.Get("/sitemap.xml", h.Sitemap)
 
 	r := chi.NewRouter()
 	r.Use(appmw.Session(sessionManager))
@@ -129,6 +136,8 @@ func main() {
 	r.Get("/search/suggest", h.SearchSuggest)
 	r.Get("/products/{id}", h.ProductDetail)
 	r.Post("/products/{id}/rate", h.RateProduct)
+	r.Get("/stores", h.Stores)
+	r.Get("/stores/{id}", h.StoreDetail)
 	r.Get("/about", h.About)
 	r.Get("/tips", h.PetTips)
 	r.Get("/tips/", func(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +155,11 @@ func main() {
 	r.Get("/order/{id}", h.OrderConfirm)
 	r.Post("/order/{id}/payment", h.ReportOrderPayment)
 
+	r.NotFound(h.NotFound)
+	if cfg.IndexNowKey != "" {
+		r.Get("/"+cfg.IndexNowKey+".txt", h.IndexNowKeyFile)
+	}
+
 	r.Route("/admin", func(ar chi.Router) {
 		ar.Use(handlers.WithAdminConfig(cfg))
 		ar.Get("/login", h.AdminLoginPage)
@@ -160,6 +174,12 @@ func main() {
 			pr.Get("/products/{id}/edit", h.AdminProductEdit)
 			pr.Post("/products/{id}", h.AdminProductUpdate)
 			pr.Post("/products/{id}/delete", h.AdminProductDelete)
+			pr.Get("/categories", h.AdminCategories)
+			pr.Get("/categories/new", h.AdminCategoryNew)
+			pr.Post("/categories", h.AdminCategoryCreate)
+			pr.Get("/categories/{token}/edit", h.AdminCategoryEdit)
+			pr.Post("/categories/{token}", h.AdminCategoryUpdate)
+			pr.Post("/categories/{token}/delete", h.AdminCategoryDelete)
 			pr.Get("/orders", h.AdminOrders)
 			pr.Get("/orders/live", h.AdminOrderLive)
 			pr.Get("/orders/{ref}", h.AdminOrderDetail)
