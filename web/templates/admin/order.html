@@ -6,7 +6,7 @@
   <p class="admin-kicker"><a href="/admin/orders">← Orders</a></p>
   <h1>{{.Reference}}</h1>
   {{if $.Flash}}<p class="admin-flash" role="status">{{$.Flash}}</p>{{end}}
-  <p class="muted">Placed {{fmtTime .PlacedAt}}</p>
+  <p class="muted">Placed {{fmtTime .PlacedAt}}{{if eq .Status "PENDING"}} · <span class="admin-age{{if .IsStalePending}} is-old{{end}}">pending for {{.AgeLabel}}</span>{{end}}</p>
 
   <section class="admin-card">
     <h2>Customer</h2>
@@ -87,6 +87,16 @@
       <button type="submit" class="admin-btn">Save payment</button>
     </form>
   </section>
+
+  {{if eq .Status "PENDING"}}
+  <section class="admin-card admin-danger-card">
+    <h2>Delete pending order</h2>
+    <p class="muted">This order has been pending for <strong>{{.AgeLabel}}</strong>. Deleting it removes the order and its items and puts the stock back.</p>
+    <form method="post" action="/admin/orders/{{.Reference}}/delete" onsubmit="return confirm('Delete pending order {{.Reference}}? Stock will be restored.');">
+      <button type="submit" class="admin-btn admin-btn-danger">Delete order</button>
+    </form>
+  </section>
+  {{end}}
   {{end}}
 </main>
 {{template "admin-shell-end" .}}
