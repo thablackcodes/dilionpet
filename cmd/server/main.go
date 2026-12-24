@@ -45,6 +45,8 @@ func main() {
 	}
 
 	products := services.NewProductService(pool)
+	puppies := services.NewPuppyService(pool)
+	settings := services.NewSettingsService(pool)
 
 	carts := services.NewCartService(pool, cfg.CartTTL)
 	orders := services.NewOrderService(pool)
@@ -89,6 +91,8 @@ func main() {
 
 	h := &handlers.Handlers{
 		Products:           products,
+		Puppies:            puppies,
+		Settings:           settings,
 		Carts:              carts,
 		Orders:             orders,
 		Sessions:           sessionManager,
@@ -124,6 +128,7 @@ func main() {
 	fileServer := cacheStatic(http.FileServer(http.Dir(staticDir)))
 	outer.Handle("/static/*", http.StripPrefix("/static/", fileServer))
 	outer.Get("/media/products/{id}", h.ProductPhoto)
+	outer.Get("/media/puppies/{id}", h.PuppyPhoto)
 	outer.Get("/robots.txt", h.Robots)
 	outer.Get("/sitemap.xml", h.Sitemap)
 
@@ -135,6 +140,8 @@ func main() {
 	r.Get("/shop", h.Shop)
 	r.Get("/search/suggest", h.SearchSuggest)
 	r.Get("/products/{id}", h.ProductDetail)
+	r.Get("/puppies", h.PuppiesPage)
+	r.Get("/puppies/{id}", h.PuppyDetail)
 	r.Post("/products/{id}/rate", h.RateProduct)
 	r.Get("/stores", h.Stores)
 	r.Get("/stores/{id}", h.StoreDetail)
@@ -174,6 +181,13 @@ func main() {
 			pr.Get("/products/{id}/edit", h.AdminProductEdit)
 			pr.Post("/products/{id}", h.AdminProductUpdate)
 			pr.Post("/products/{id}/delete", h.AdminProductDelete)
+			pr.Get("/puppies", h.AdminPuppies)
+			pr.Post("/puppies/banner", h.AdminPuppyBannerUpdate)
+			pr.Get("/puppies/new", h.AdminPuppyNew)
+			pr.Post("/puppies", h.AdminPuppyCreate)
+			pr.Get("/puppies/{id}/edit", h.AdminPuppyEdit)
+			pr.Post("/puppies/{id}", h.AdminPuppyUpdate)
+			pr.Post("/puppies/{id}/delete", h.AdminPuppyDelete)
 			pr.Get("/categories", h.AdminCategories)
 			pr.Get("/categories/new", h.AdminCategoryNew)
 			pr.Post("/categories", h.AdminCategoryCreate)

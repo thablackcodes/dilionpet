@@ -1,0 +1,22 @@
+{{define "puppy-card"}}
+<article class="puppy-card reveal">
+  <a class="product-card-media{{if not .ImageURL}} is-empty{{end}}" href="/puppies/{{.ID}}">
+    {{if .ImageURL}}<img src="{{imgThumb .ImageURL}}" alt="{{.DisplayName}}" loading="lazy" width="640" height="640">{{end}}
+    {{if .IsForSale}}<span class="card-badge card-badge-new">{{.AvailableCount}} available</span>
+    {{else}}<span class="card-badge card-badge-oos">Sold out</span>{{end}}
+    {{if .Featured}}<span class="card-badge card-badge-pack puppy-card-featured">Featured</span>{{end}}
+  </a>
+  <div class="product-card-body">
+    <p class="eyebrow">{{.Breed}}</p>
+    <h3><a href="/puppies/{{.ID}}">{{.DisplayName}}</a></h3>
+    <p class="card-meta">{{if .Gender}}{{.Gender}}{{end}}{{if and .Gender .AgeLabel}} · {{end}}{{if .AgeLabel}}{{.AgeLabel}}{{end}}{{if .HasParents}} · Parents on profile{{end}}</p>
+    {{if .IsForSale}}<p class="card-stock">{{.AvailableCount}} pup{{if ne .AvailableCount 1}}pies{{end}} available</p>
+    {{else}}<p class="card-stock is-oos">Sold out</p>{{end}}
+    <p class="price">{{if gt .Price 0.0}}{{money .Price}}{{else}}Ask us{{end}}</p>
+    <div class="puppy-card-actions">
+      <a class="btn btn-ghost btn-add" href="/puppies/{{.ID}}">View profile</a>
+      <a class="btn btn-primary btn-add puppy-enquire" href="{{waLink (printf "Hi DPK Petstore — I'm interested in the %s puppy (%s). Is it still available?" .DisplayName .Breed)}}" target="_blank" rel="noopener">Enquire</a>
+    </div>
+  </div>
+</article>
+{{end}}

@@ -27,6 +27,8 @@ import (
 
 type Handlers struct {
 	Products  *services.ProductService
+	Puppies   *services.PuppyService
+	Settings  *services.SettingsService
 	Carts     *services.CartService
 	Orders    *services.OrderService
 	Sessions  *scs.SessionManager
@@ -56,38 +58,45 @@ type Handlers struct {
 }
 
 type pageData struct {
-	Title              string
-	ActiveNav          string
-	CartCount          int
-	Cart               *models.Cart
-	Products           []models.Product
-	Product            *models.Product
-	Order              *models.Order
-	Filter             models.ProductFilter
-	WeightFacets       []models.WeightFacet
-	AvailabilityFacets []models.AvailabilityFacet
-	ShopGroup          models.ShopGroup
-	Featured           []models.Product
-	Categories         []models.PetCategory
-	Total              int
-	TotalPages         int
-	FromItem           int
-	ToItem             int
-	Flash              string
-	Error              string
-	FormName           string
-	FormEmail          string
-	FormPhone          string
-	FormAddress        string
-	ClearCart          bool
-	Orders             []models.Order
-	Testimonials       []models.Testimonial
-	TransferAccount    models.TransferAccount
-	Contact            models.ContactInfo
-	Stores             []models.StoreLocation
-	Store              models.StoreLocation
-	Related            []models.Product
-	Year               int
+	Title               string
+	ActiveNav           string
+	CartCount           int
+	Cart                *models.Cart
+	Products            []models.Product
+	Product             *models.Product
+	Puppies             []models.Puppy
+	Puppy               *models.Puppy
+	AvailablePupCount   int
+	PuppiesBannerKicker string
+	PuppiesBannerTitle  string
+	PuppiesBannerEmph   string
+	PuppiesBannerLede   string
+	Order               *models.Order
+	Filter              models.ProductFilter
+	WeightFacets        []models.WeightFacet
+	AvailabilityFacets  []models.AvailabilityFacet
+	ShopGroup           models.ShopGroup
+	Featured            []models.Product
+	Categories          []models.PetCategory
+	Total               int
+	TotalPages          int
+	FromItem            int
+	ToItem              int
+	Flash               string
+	Error               string
+	FormName            string
+	FormEmail           string
+	FormPhone           string
+	FormAddress         string
+	ClearCart           bool
+	Orders              []models.Order
+	Testimonials        []models.Testimonial
+	TransferAccount     models.TransferAccount
+	Contact             models.ContactInfo
+	Stores              []models.StoreLocation
+	Store               models.StoreLocation
+	Related             []models.Product
+	Year                int
 
 	// SEO metadata. Handlers may override any of these; render fills the rest.
 	Description        string

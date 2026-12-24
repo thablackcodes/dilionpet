@@ -11,12 +11,14 @@
     <span></span><span></span>
   </button>
   <nav class="site-nav" id="site-nav" data-nav>
-    <a href="/shop" class="{{if eq .ActiveNav "shop"}}is-active{{end}}">Shop</a>
-    <a href="/orders" class="{{if eq .ActiveNav "orders"}}is-active{{end}}">Orders</a>
-    <a href="/tips" class="{{if eq .ActiveNav "tips"}}is-active{{end}}">Pet tips</a>
-    <a href="/reviews" class="{{if eq .ActiveNav "reviews"}}is-active{{end}}">Reviews</a>
-    <a href="/about" class="{{if eq .ActiveNav "about"}}is-active{{end}}">About</a>
-    <a href="/stores" class="{{if eq .ActiveNav "stores"}}is-active{{end}}">Stores</a>
+    <a href="/shop" class="{{if eq .ActiveNav "shop"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">🛍️</span><span>Shop</span></a>
+    <a href="/puppies" class="{{if eq .ActiveNav "puppies"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">🐶</span><span>Puppies</span></a>
+    <a class="nav-vet" href="{{waLink "Hi DPK Petstore — I need veterinary services for my pet."}}" target="_blank" rel="noopener"><span class="nav-link-icon" aria-hidden="true">🩺</span><span>Vet services</span></a>
+    <a href="/orders" class="{{if eq .ActiveNav "orders"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">📦</span><span>Orders</span></a>
+    <a href="/tips" class="{{if eq .ActiveNav "tips"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">💡</span><span>Pet tips</span></a>
+    <a href="/reviews" class="{{if eq .ActiveNav "reviews"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">⭐</span><span>Reviews</span></a>
+    <a href="/about" class="{{if eq .ActiveNav "about"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">🐾</span><span>About</span></a>
+    <a href="/stores" class="{{if eq .ActiveNav "stores"}}is-active{{end}}"><span class="nav-link-icon" aria-hidden="true">🏪</span><span>Stores</span></a>
     <div class="nav-social-mobile" aria-label="Follow DPK Petstore">
       <a class="social-tiktok" href="{{.Contact.TikTok}}" target="_blank" rel="noopener" aria-label="TikTok {{.Contact.TikTokHandle}}">{{template "social-icon" "tiktok"}}</a>
       <a class="social-facebook" href="{{.Contact.Facebook}}" target="_blank" rel="noopener" aria-label="Facebook">{{template "social-icon" "facebook"}}</a>

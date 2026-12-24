@@ -1,0 +1,107 @@
+{{define "admin-puppy-form.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main admin-narrow">
+  <p class="admin-kicker">Puppies</p>
+  <h1>{{if .Puppy.ID}}Edit puppy{{else}}New puppy{{end}}</h1>
+  {{if .Error}}<p class="admin-error" role="alert">{{.Error}}</p>{{end}}
+  {{with .Puppy}}
+  <form class="admin-form admin-product-form" method="post" action="{{if .ID}}/admin/puppies/{{.ID}}{{else}}/admin/puppies{{end}}" enctype="multipart/form-data">
+    <section class="admin-form-section">
+      <h2>Puppy</h2>
+      <div class="admin-grid-2">
+        <label>
+          Name <span class="muted">(optional)</span>
+          <input name="name" maxlength="80" value="{{.Name}}" placeholder="e.g. Bruno">
+        </label>
+        <label>
+          Breed
+          <input name="breed" required maxlength="120" value="{{.Breed}}" placeholder="e.g. German Shepherd">
+        </label>
+        <label>
+          Gender
+          <select name="gender">
+            <option value="" {{if not .Gender}}selected{{end}}>Not stated</option>
+            <option value="Male" {{if eq .Gender "Male"}}selected{{end}}>Male</option>
+            <option value="Female" {{if eq .Gender "Female"}}selected{{end}}>Female</option>
+          </select>
+        </label>
+        <label>
+          Age
+          <input name="age_label" maxlength="60" value="{{.AgeLabel}}" placeholder="e.g. 8 weeks">
+        </label>
+        <label>
+          Price (₦)
+          <input name="price" type="number" min="0" step="1" value="{{printf "%.0f" .Price}}" placeholder="0">
+          <small class="muted admin-upload-hint">Leave 0 to show “Ask us” instead of a price.</small>
+        </label>
+        <label>
+          Puppies available
+          <input name="available_count" type="number" min="0" step="1" required value="{{.AvailableCount}}">
+        </label>
+      </div>
+      <label>
+        Listing status
+        <select name="status" required>
+          <option value="AVAILABLE" {{if eq .Status "AVAILABLE"}}selected{{end}}>For sale</option>
+          <option value="SOLD" {{if eq .Status "SOLD"}}selected{{end}}>Sold out</option>
+          <option value="HIDDEN" {{if eq .Status "HIDDEN"}}selected{{end}}>Hidden from the public page</option>
+        </select>
+      </label>
+      <label class="admin-check">
+        <input type="checkbox" name="featured" value="1" {{if .Featured}}checked{{end}}>
+        Featured puppy
+      </label>
+    </section>
+
+    <section class="admin-form-section">
+      <h2>Litter description</h2>
+      <label>
+        About this litter
+        <textarea name="description" rows="5" placeholder="Temperament, feeding, health checks done, what each pup comes with…">{{.Description}}</textarea>
+        <small class="muted">Shown on the litter side of the puppy profile, next to the parents.</small>
+      </label>
+    </section>
+
+    <section class="admin-form-section">
+      <h2>Parents</h2>
+      <p class="muted admin-upload-hint">Add the parents’ details when available — breed, name, colour, temperament, health checks, or anything buyers ask about.</p>
+      <label>
+        Father (sire) details <span class="muted">(optional)</span>
+        <textarea name="sire_details" rows="3" placeholder="e.g. Max — purebred German Shepherd, black &amp; tan, calm-tempered, fully vaccinated">{{.SireDetails}}</textarea>
+      </label>
+      <label>
+        Mother (dam) details <span class="muted">(optional)</span>
+        <textarea name="dam_details" rows="3" placeholder="e.g. Bella — purebred German Shepherd, on site here at the kennel">{{.DamDetails}}</textarea>
+      </label>
+    </section>
+
+    <section class="admin-form-section">
+      <h2>Photos</h2>
+      <div class="admin-upload" data-gallery>
+        <p class="muted admin-upload-hint">Up to 5 photos. The first is the main profile photo.</p>
+        <div class="admin-gallery" data-gallery-grid>
+          {{range .Images}}
+          <div class="admin-gallery-item" data-gallery-item data-id="{{.ID}}">
+            <img src="{{imgThumb .ImageURL}}" alt="Puppy photo">
+            <input type="hidden" name="keep_image" value="{{.ID}}">
+            <button type="button" class="admin-gallery-remove" data-gallery-remove aria-label="Remove photo">×</button>
+          </div>
+          {{end}}
+        </div>
+        <label class="admin-upload-btn" data-images-btn>
+          <input type="file" name="images" accept="image/*" multiple data-images-input>
+          <span>Add photos</span>
+        </label>
+      </div>
+    </section>
+
+    <div class="admin-form-actions">
+      <button type="submit" class="admin-btn">Save puppy</button>
+      <a class="admin-btn admin-btn-ghost" href="/admin/puppies">Cancel</a>
+    </div>
+  </form>
+  {{end}}
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

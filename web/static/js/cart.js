@@ -353,7 +353,7 @@
           <a class="btn btn-primary cart-checkout-btn" href="/checkout">Checkout <span aria-hidden="true">→</span></a>
           <a class="cart-keep-shopping" href="/shop">Keep shopping</a>
           <ul class="cart-perks">
-            <li><span aria-hidden="true">🚚</span> Same-day delivery in Ife</li>
+            <li><span aria-hidden="true">🚚</span> Same day delivery in Ile-Ife</li>
             <li><span aria-hidden="true">🏪</span> Pickup at Mayfair or Aladanla</li>
             <li><span aria-hidden="true">💳</span> Pay by bank transfer</li>
           </ul>

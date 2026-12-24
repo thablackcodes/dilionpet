@@ -1,0 +1,68 @@
+{{define "admin-puppies.html"}}
+{{template "admin-shell-start" .}}
+{{template "admin-nav" .}}
+<main class="admin-main">
+  <div class="admin-row-head">
+    <h1>Puppies <span class="muted">({{if .Puppies}}{{len .Puppies}}{{else}}0{{end}})</span></h1>
+    <a class="admin-btn" href="/admin/puppies/new">Add puppy</a>
+  </div>
+  {{if .Flash}}<p class="admin-flash" role="status">{{.Flash}}</p>{{end}}
+
+  <section class="admin-card">
+    <h2>Puppies page banner</h2>
+    <p class="muted">The heading area at the top of the public Puppies page. Change it any time — leave a field blank and the default wording is used.</p>
+    <form method="post" action="/admin/puppies/banner" class="admin-form">
+      <label>
+        Small top line
+        <input name="banner_kicker" maxlength="120" value="{{.PuppiesBannerKicker}}">
+      </label>
+      <div class="admin-grid-2">
+        <label>
+          Heading
+          <input name="banner_title" maxlength="80" value="{{.PuppiesBannerTitle}}">
+        </label>
+        <label>
+          Heading highlight <span class="muted">(italic part)</span>
+          <input name="banner_emph" maxlength="80" value="{{.PuppiesBannerEmph}}">
+        </label>
+      </div>
+      <label>
+        Paragraph under the heading
+        <textarea name="banner_lede" rows="3" maxlength="400">{{.PuppiesBannerLede}}</textarea>
+      </label>
+      <button type="submit" class="admin-btn">Save banner text</button>
+    </form>
+  </section>
+
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead>
+        <tr><th></th><th>Puppy</th><th>Breed</th><th>Price</th><th>Available</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {{range .Puppies}}
+        <tr>
+          <td class="thumb">{{if .ImageURL}}<img src="{{imgThumb .ImageURL}}" alt="" width="48" height="48">{{else}}<span class="thumb-empty" aria-hidden="true"></span>{{end}}</td>
+          <td><strong>{{.DisplayName}}</strong>{{if .Featured}} <span class="pill pill-yellow">Featured</span>{{end}}{{if .Gender}}<br><span class="muted">{{.Gender}}{{if .AgeLabel}} · {{.AgeLabel}}{{end}}</span>{{end}}</td>
+          <td>{{.Breed}}</td>
+          <td>{{if gt .Price 0.0}}{{money .Price}}{{else}}—{{end}}</td>
+          <td>{{.AvailableCount}}</td>
+          <td>{{if eq .Status "AVAILABLE"}}<span class="pill pill-ok">For sale</span>{{else if eq .Status "SOLD"}}<span class="pill pill-oos">Sold</span>{{else}}<span class="pill">Hidden</span>{{end}}</td>
+          <td class="actions">
+            <a href="/admin/puppies/{{.ID}}/edit">Edit</a>
+            <form method="post" action="/admin/puppies/{{.ID}}/delete" onsubmit="return confirm('Delete {{.DisplayName}}?');">
+              <button type="submit" class="linkish">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="7" class="muted">No puppy profiles yet. Add the first one.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <p class="muted">Profiles appear on the public <a href="/puppies" target="_blank" rel="noopener">Puppies for sale</a> page.</p>
+</main>
+{{template "admin-shell-end" .}}
+{{end}}

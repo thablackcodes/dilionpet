@@ -88,6 +88,40 @@
     });
   }
 
+  if (nav) {
+    const header = document.querySelector(".site-header");
+    const navLinks = [...nav.querySelectorAll(":scope > a")];
+    if (navLinks.length && header) {
+      const glow = document.createElement("span");
+      glow.className = "nav-glow";
+      glow.setAttribute("aria-hidden", "true");
+      nav.prepend(glow);
+
+      const activeNavLink = () => navLinks.find((a) => a.classList.contains("is-active")) || navLinks[0];
+      const moveNavGlow = (el) => {
+        if (!el || !el.offsetWidth) return;
+        glow.style.width = `${el.offsetWidth}px`;
+        glow.style.height = `${el.offsetHeight}px`;
+        glow.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
+      };
+
+      requestAnimationFrame(() => moveNavGlow(activeNavLink()));
+      navLinks.forEach((link) => {
+        link.addEventListener("pointerenter", () => moveNavGlow(link));
+        link.addEventListener("focus", () => moveNavGlow(link));
+      });
+      nav.addEventListener("pointerleave", () => moveNavGlow(activeNavLink()));
+      nav.addEventListener("focusout", (e) => {
+        if (!nav.contains(e.relatedTarget)) moveNavGlow(activeNavLink());
+      });
+      window.addEventListener("resize", () => moveNavGlow(activeNavLink()));
+
+      const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 24);
+      window.addEventListener("scroll", onScroll, { passive: true });
+      onScroll();
+    }
+  }
+
   const searchToggle = document.querySelector("[data-search-toggle]");
   const searchForm = document.getElementById("nav-search");
   const searchInput = document.getElementById("nav-q");

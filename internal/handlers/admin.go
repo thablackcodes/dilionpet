@@ -37,21 +37,27 @@ func adminCfg(r *http.Request) *config.Config {
 }
 
 type adminData struct {
-	Title           string
-	Active          string
-	Flash           string
-	Error           string
-	Products        []models.Product
-	Product         *models.Product
-	Orders          []models.Order
-	Order           *models.Order
-	Filter          models.ProductFilter
-	OrderFilter     services.AdminOrderFilter
-	Categories      []models.PetCategory
-	CategoryChoices []categoryChoice
-	ShopGroups      []models.ShopGroup
-	CategoryGroup   string
-	CustomCategory  string
+	Title               string
+	Active              string
+	Flash               string
+	Error               string
+	Products            []models.Product
+	Product             *models.Product
+	Puppies             []models.Puppy
+	Puppy               *models.Puppy
+	PuppiesBannerKicker string
+	PuppiesBannerTitle  string
+	PuppiesBannerEmph   string
+	PuppiesBannerLede   string
+	Orders              []models.Order
+	Order               *models.Order
+	Filter              models.ProductFilter
+	OrderFilter         services.AdminOrderFilter
+	Categories          []models.PetCategory
+	CategoryChoices     []categoryChoice
+	ShopGroups          []models.ShopGroup
+	CategoryGroup       string
+	CustomCategory      string
 	// CatOptions are the resolved option flags for the selected category.
 	CatOptions    models.CategoryOptions
 	CatOptionsSet bool

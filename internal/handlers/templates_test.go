@@ -16,6 +16,8 @@ func TestLoadTemplates(t *testing.T) {
 	for _, name := range []string{
 		"home.html", "shop.html", "about.html", "product.html",
 		"cart.html", "checkout.html", "order.html", "orders.html", "testimonials.html",
+		"puppies.html", "puppy.html", "puppy-card",
+		"admin-puppies.html", "admin-puppy-form.html",
 		"product-grid.html", "cart-panel.html", "toast.html", "cart-badge.html",
 		"cart-feedback.html", "rating-widget", "stores.html", "store.html", "404.html",
 		"admin-login.html", "admin-dashboard.html", "admin-products.html",

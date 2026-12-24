@@ -1,0 +1,51 @@
+{{define "puppies.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="puppies-page">
+  <header class="page-banner">
+    <div class="page-banner-inner puppies-banner-inner">
+      <div class="puppies-banner-copy">
+        {{if .PuppiesBannerKicker}}<p class="shop-kicker">{{.PuppiesBannerKicker}}</p>{{end}}
+        <h1>{{.PuppiesBannerTitle}}{{if .PuppiesBannerEmph}} <em>{{.PuppiesBannerEmph}}</em>{{end}}</h1>
+        {{if .PuppiesBannerLede}}<p class="lede">{{.PuppiesBannerLede}}</p>{{end}}
+        {{if gt .AvailablePupCount 0}}<p class="shop-banner-count"><strong>{{.AvailablePupCount}}</strong> pup{{if ne .AvailablePupCount 1}}pies{{end}} available now</p>{{end}}
+      </div>
+      <span class="puppies-banner-spark puppies-banner-spark-one" aria-hidden="true">✦</span>
+      <span class="puppies-banner-spark puppies-banner-spark-two" aria-hidden="true">✦</span>
+      <span class="puppies-banner-paw" aria-hidden="true">🐶</span>
+    </div>
+  </header>
+
+  <div class="page">
+    {{if .Puppies}}
+    <div class="product-grid puppies-grid">
+      {{range .Puppies}}
+        {{template "puppy-card" .}}
+      {{end}}
+    </div>
+    {{else}}
+    <div class="shop-empty">
+      <span class="shop-empty-paw" aria-hidden="true">🐾</span>
+      <p class="shop-empty-title">No puppies listed just yet</p>
+      <p class="shop-empty-copy">New litters land here first — ask us on WhatsApp what’s coming next.</p>
+      <a class="btn btn-primary" href="{{waLink "Hi DPK Petstore — do you have puppies available or coming soon?"}}" target="_blank" rel="noopener">Ask about puppies</a>
+    </div>
+    {{end}}
+
+    <section class="puppy-vet-band" aria-label="Veterinary services">
+      <div class="puppy-vet-copy">
+        <span class="puppy-vet-icon" aria-hidden="true">🩺</span>
+        <div>
+          <h2>Veterinary services</h2>
+          <p>Health checks, vaccinations and honest advice for your pet. Tap below and we’ll continue on WhatsApp.</p>
+        </div>
+      </div>
+      <a class="btn btn-primary" href="{{waLink "Hi DPK Petstore — I need veterinary services for my pet."}}" target="_blank" rel="noopener">Chat to the vet team →</a>
+    </section>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

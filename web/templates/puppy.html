@@ -1,0 +1,95 @@
+{{define "puppy.html"}}
+{{template "head" .}}
+{{template "nav" .}}
+
+<main class="puppy-page">
+  <div class="page">
+    {{with .Puppy}}
+    <nav class="product-breadcrumbs" aria-label="Breadcrumb">
+      <a href="/">Home</a>
+      <span class="sep" aria-hidden="true">›</span>
+      <a href="/puppies">Puppies for sale</a>
+      <span class="sep" aria-hidden="true">›</span>
+      <span aria-current="page">{{.DisplayName}}</span>
+    </nav>
+
+    <div class="product-detail puppy-detail">
+      <div class="product-detail-media reveal">
+        <span class="product-media-badge{{if not .IsForSale}} is-oos{{end}}">{{if .IsForSale}}{{.AvailableCount}} available{{else}}Sold out{{end}}</span>
+        {{if gt (len .Images) 1}}
+        <div class="product-gallery-stage" data-gallery-stage>
+          <img src="{{(index .Images 0).ImageURL}}" alt="{{.DisplayName}}" width="1200" height="1200" fetchpriority="high" decoding="async" data-gallery-main>
+          <span class="product-gallery-count" data-gallery-count>1 / {{len .Images}}</span>
+          <button type="button" class="product-gallery-nav is-prev" data-gallery-prev aria-label="Previous photo">‹</button>
+          <button type="button" class="product-gallery-nav is-next" data-gallery-next aria-label="Next photo">›</button>
+        </div>
+        <div class="product-gallery-thumbs">
+          {{range .Images}}
+          <button type="button" class="product-gallery-thumb {{if eq .Position 0}}is-active{{end}}" data-gallery-thumb data-src="{{.ImageURL}}" aria-label="View photo">
+            <img src="{{imgThumb .ImageURL}}" alt="" loading="lazy">
+          </button>
+          {{end}}
+        </div>
+        {{else if .ImageURL}}
+        <img src="{{.ImageURL}}" alt="{{.DisplayName}}" width="1200" height="1200" fetchpriority="high" decoding="async">
+        {{else}}
+        <div class="product-photo-empty" aria-hidden="true">No photo yet — ask us on WhatsApp 🐾</div>
+        {{end}}
+      </div>
+
+      <div class="product-detail-copy puppy-side">
+        <p class="eyebrow">{{.Breed}}</p>
+        <h1>{{.DisplayName}}</h1>
+        <p class="puppy-meta-line">
+          {{if .Gender}}<strong>{{.Gender}}</strong>{{end}}
+          {{if and .Gender .AgeLabel}} · {{end}}
+          {{if .AgeLabel}}{{.AgeLabel}}{{end}}
+          {{if not .Gender}}{{if not .AgeLabel}}{{end}}{{end}}
+        </p>
+        <p class="price">{{if gt .Price 0.0}}{{money .Price}}{{else}}Ask us{{end}}</p>
+        {{if .IsForSale}}<p class="stock">{{.AvailableCount}} pup{{if ne .AvailableCount 1}}pies{{end}} available</p>
+        {{else}}<p class="stock is-oos">Sold out — message us about the next litter</p>{{end}}
+
+        {{if .HasParents}}
+        <section class="puppy-parents" aria-label="Parents">
+          <h2>Parents</h2>
+          {{if .SireDetails}}
+          <article class="puppy-parent">
+            <h3>Father <span>(sire)</span></h3>
+            <p class="puppy-parent-text">{{.SireDetails}}</p>
+          </article>
+          {{end}}
+          {{if .DamDetails}}
+          <article class="puppy-parent">
+            <h3>Mother <span>(dam)</span></h3>
+            <p class="puppy-parent-text">{{.DamDetails}}</p>
+          </article>
+          {{end}}
+        </section>
+        {{end}}
+
+        {{if .Description}}
+        <section class="puppy-litter-notes" aria-label="About this litter">
+          <h2>About this litter</h2>
+          <p class="puppy-litter-text">{{.Description}}</p>
+        </section>
+        {{end}}
+
+        <a class="btn btn-primary puppy-enquire-btn" href="{{waLink (printf "Hi DPK Petstore — I'm interested in the %s puppy (%s). Is it still available?" .DisplayName .Breed)}}" target="_blank" rel="noopener">Enquire on WhatsApp</a>
+
+        <ul class="product-perks">
+          <li><a href="{{waLink (printf "Hi DPK Petstore — I'd like to ask about delivery for the %s puppy." .Breed)}}" target="_blank" rel="noopener"><span aria-hidden="true">🚚</span> Same day delivery</a></li>
+          <li><a href="/stores"><span aria-hidden="true">🏪</span> Pickup at our stores</a></li>
+          <li><a href="{{waLink "Hi DPK Petstore — I need veterinary services for my pet."}}" target="_blank" rel="noopener"><span aria-hidden="true">🩺</span> Veterinary services</a></li>
+        </ul>
+
+        <a class="back-link" href="/puppies">← All puppies</a>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</main>
+
+{{template "footer" .}}
+{{template "close" .}}
+{{end}}

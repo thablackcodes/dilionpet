@@ -6289,3 +6289,386 @@ body {
   .nav-social-mobile a,
   .hero-social-link { transition: none !important; }
 }
+
+/* ---------- Puppies for sale & vet services ---------- */
+
+.puppies-banner-inner {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(120deg, #fff6e3, #eef6ff 70%, #f7f1ff);
+}
+
+.puppies-banner-copy { position: relative; z-index: 1; max-width: 42rem; }
+.puppies-banner-copy h1 em { display: inline-block; animation: shop-word-arrive 0.65s 0.18s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+.puppies-banner-paw {
+  position: absolute;
+  right: 1.25rem;
+  bottom: -1.2rem;
+  font-size: 7.5rem;
+  opacity: 0.16;
+  transform: rotate(-12deg);
+  animation: home-paw-drift 5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.puppy-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid #f1eee8;
+  border-radius: 1rem;
+  padding: 0.6rem;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.3s ease;
+  animation: rise 0.65s ease both;
+}
+
+.puppy-card:hover {
+  transform: translateY(-5px) rotate(-0.4deg);
+  box-shadow: 0 18px 36px rgba(32, 68, 120, 0.13);
+}
+
+.puppy-card-featured { top: auto; bottom: 0.55rem; left: 0.55rem; background: var(--pop-butter); color: #6a5320; }
+
+.puppy-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.puppy-card-actions .btn-add { width: 100%; }
+
+.puppy-vet-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin-top: 1.75rem;
+  padding: 1.25rem clamp(1.1rem, 3vw, 1.6rem);
+  border-radius: 1.35rem;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  background: linear-gradient(120deg, #e9f5fd, #f6faff);
+  box-shadow: var(--shadow-sm);
+}
+
+.puppy-vet-copy { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
+.puppy-vet-copy h2 { margin: 0 0 0.2rem; font-family: var(--font-display); font-size: 1.3rem; font-weight: 600; }
+.puppy-vet-copy p { margin: 0; color: var(--muted); font-size: 0.88rem; max-width: 52ch; }
+
+.puppy-vet-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 1.3rem;
+  box-shadow: 0 4px 10px rgba(50, 40, 25, 0.08);
+}
+
+.puppy-meta-line { margin: 0 0 0.35rem; color: var(--muted); font-size: 0.9rem; }
+
+.puppy-parents { margin-top: 1.1rem; }
+.puppy-parents h2,
+.puppy-litter-notes h2 {
+  margin: 0 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--black);
+}
+
+.puppy-parent {
+  padding: 0.75rem 0.9rem;
+  margin-bottom: 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  border-radius: 0.9rem;
+  background: #fff;
+}
+
+.puppy-parent h3 { margin: 0 0 0.25rem; font-size: 0.88rem; font-weight: 700; }
+.puppy-parent h3 span { color: var(--muted); font-weight: 500; }
+
+.puppy-parent-text,
+.puppy-litter-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.puppy-litter-notes {
+  margin-top: 1.1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.9rem;
+  background: linear-gradient(135deg, #fff6e3, #fff);
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+.puppy-enquire-btn { margin-top: 1.15rem; }
+
+.home-puppy-vet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.85rem;
+}
+
+.puppy-vet-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1.05rem 1.15rem;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: 0 8px 20px rgba(50, 40, 25, 0.05);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.puppy-vet-card:hover {
+  color: var(--ink);
+  transform: translateY(-4px) rotate(-0.4deg);
+  box-shadow: 0 16px 30px rgba(50, 40, 25, 0.12);
+}
+
+.puppy-vet-card-puppies { background: linear-gradient(135deg, #fff1e2, #fff8ef); }
+.puppy-vet-card-vet { background: linear-gradient(135deg, #e9f5fd, #f7fdf9); }
+
+.puppy-vet-card .puppy-vet-icon { width: 2.7rem; height: 2.7rem; font-size: 1.45rem; }
+
+.puppy-vet-card .puppy-vet-copy { display: grid; gap: 0.1rem; }
+.puppy-vet-card .puppy-vet-copy strong { font-size: 0.98rem; }
+.puppy-vet-card .puppy-vet-copy span { color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+
+.puppy-vet-arrow { margin-left: auto; color: #a49a8c; transition: transform 0.2s ease, color 0.2s ease; }
+.puppy-vet-card:hover .puppy-vet-arrow { color: var(--black); transform: translateX(3px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .puppies-banner-paw { animation: none !important; }
+  .puppy-card,
+  .puppy-vet-card { transition: none !important; }
+}
+
+/* ---------- Lively top nav ---------- */
+
+.site-header { transition: box-shadow 0.25s ease; }
+
+.site-header.is-scrolled {
+  box-shadow: 0 12px 30px rgba(50, 40, 25, 0.1);
+}
+
+.brand-logo { transition: transform 0.25s ease; }
+.site-header.is-scrolled .brand-logo { transform: scale(0.88) rotate(-3deg); }
+
+@media (min-width: 721px) {
+  .site-nav {
+    position: relative;
+    gap: 0.35rem;
+  }
+
+  .site-nav > a {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.38rem 0.6rem;
+    border-radius: 999px;
+    transition: color 0.2s ease, transform 0.2s ease;
+  }
+
+  .site-nav > a:hover { transform: translateY(-1px); }
+
+  .site-nav > a.is-active { color: var(--black); font-weight: 600; }
+
+  .nav-link-icon {
+    display: inline-block;
+    font-size: 0.82rem;
+    line-height: 1;
+    transform-origin: 60% 70%;
+  }
+
+  .site-nav > a:hover .nav-link-icon { animation: wiggle 0.55s ease; }
+  .site-nav > a.is-active .nav-link-icon { animation: wiggle 2.8s ease-in-out infinite; }
+
+  .nav-glow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 999px;
+    background: radial-gradient(circle at 50% 30%, rgba(255, 239, 191, 0.95), rgba(255, 224, 204, 0.55) 70%, transparent 105%);
+    box-shadow: 0 6px 16px rgba(149, 108, 19, 0.12);
+    transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+                width 0.38s cubic-bezier(0.2, 0.8, 0.2, 1),
+                height 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
+  }
+
+  .site-nav > a.nav-vet {
+    background: linear-gradient(135deg, #dff3e4, #eefaf1);
+    border: 1px solid #bfe3cc;
+    color: #14532d;
+    font-weight: 600;
+  }
+
+  .site-nav > a.nav-vet:hover {
+    background: linear-gradient(135deg, #cdeed9, #e2f6e9);
+    color: #0d3d20;
+  }
+}
+
+@media (max-width: 720px) {
+  .nav-glow { display: none; }
+
+  .site-nav > a {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+  }
+
+  .site-nav > a.is-active {
+    background: #fff6e3;
+    border-radius: 0.6rem;
+    padding-left: 0.6rem;
+    color: var(--black);
+    font-weight: 600;
+  }
+
+  .site-nav > a.nav-vet {
+    background: linear-gradient(135deg, #dff3e4, #eefaf1);
+    border-radius: 0.6rem;
+    padding-left: 0.6rem;
+    color: #14532d;
+    font-weight: 600;
+  }
+
+  .nav-link-icon { display: inline-block; width: 1.3rem; text-align: center; }
+
+  .site-nav.is-open > a { animation: nav-link-in 0.35s ease both; }
+  .site-nav.is-open > a:nth-child(1) { animation-delay: 0.02s; }
+  .site-nav.is-open > a:nth-child(2) { animation-delay: 0.05s; }
+  .site-nav.is-open > a:nth-child(3) { animation-delay: 0.08s; }
+  .site-nav.is-open > a:nth-child(4) { animation-delay: 0.11s; }
+  .site-nav.is-open > a:nth-child(5) { animation-delay: 0.14s; }
+  .site-nav.is-open > a:nth-child(6) { animation-delay: 0.17s; }
+  .site-nav.is-open > a:nth-child(7) { animation-delay: 0.2s; }
+  .site-nav.is-open > a:nth-child(8) { animation-delay: 0.23s; }
+}
+
+@keyframes nav-link-in {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-nav > a,
+  .site-header,
+  .brand-logo { transition: none !important; }
+  .nav-glow { transition: none !important; }
+  .site-nav > a:hover .nav-link-icon,
+  .site-nav > a.is-active .nav-link-icon,
+  .site-nav.is-open > a { animation: none !important; }
+}
+
+/* ---------- Top nav: spacing fix + clearer motion ---------- */
+
+@media (min-width: 721px) {
+  .site-nav { gap: 0.2rem; }
+
+  .site-nav > a {
+    padding: 0.34rem 0.5rem;
+    animation: nav-link-in 0.45s ease backwards;
+  }
+
+  .site-nav > a:nth-child(2) { animation-delay: 0.03s; }
+  .site-nav > a:nth-child(3) { animation-delay: 0.07s; }
+  .site-nav > a:nth-child(4) { animation-delay: 0.11s; }
+  .site-nav > a:nth-child(5) { animation-delay: 0.15s; }
+  .site-nav > a:nth-child(6) { animation-delay: 0.19s; }
+  .site-nav > a:nth-child(7) { animation-delay: 0.23s; }
+  .site-nav > a:nth-child(8) { animation-delay: 0.27s; }
+  .site-nav > a:nth-child(9) { animation-delay: 0.31s; }
+
+  .site-nav > a:hover .nav-link-icon { animation: nav-icon-bounce 0.5s ease; }
+
+  .site-nav > a[href="/puppies"] .nav-link-icon { animation: cat-bob 4s ease-in-out infinite; }
+  .site-nav > a[href="/puppies"]:hover .nav-link-icon { animation: nav-icon-bounce 0.5s ease; }
+
+  .site-nav > a.nav-vet { animation: nav-link-in 0.45s ease backwards, pop-pulse 2.8s ease-in-out infinite; }
+
+  .nav-glow {
+    background: radial-gradient(circle at 50% 30%, rgba(255, 211, 106, 0.85), rgba(255, 191, 105, 0.45) 70%, transparent 105%);
+    box-shadow: 0 6px 16px rgba(180, 120, 40, 0.18);
+  }
+}
+
+@keyframes nav-icon-bounce {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-4px) scale(1.25) rotate(-8deg); }
+  70% { transform: translateY(1px) scale(0.95); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 1280px) and (min-width: 721px) {
+  .brand-tag { display: none; }
+  .brand-name { font-size: 1rem; }
+  .site-nav { gap: 0.1rem; }
+  .site-nav > a { padding: 0.3rem 0.42rem; font-size: 0.82rem; }
+  .nav-social a { width: 1.55rem; height: 1.55rem; }
+  .nav-social .social-svg { width: 0.8rem; height: 0.8rem; }
+}
+
+@media (max-width: 1040px) and (min-width: 721px) {
+  .nav-social { display: none; }
+  .nav-actions { gap: 0.2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-nav > a,
+  .site-nav > a.nav-vet,
+  .site-nav > a[href="/puppies"] .nav-link-icon { animation: none !important; }
+}
+
+/* ---------- Puppies banner motion ---------- */
+
+.puppies-banner-inner::before {
+  content: "";
+  position: absolute;
+  right: -6rem;
+  top: -6rem;
+  width: 17rem;
+  height: 17rem;
+  background: linear-gradient(135deg, var(--pop-butter), var(--pop-peach) 60%, var(--pop-rose));
+  border-radius: 46% 54% 58% 42% / 48% 42% 58% 52%;
+  animation: blob-morph 14s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.puppies-banner-copy > .shop-kicker { animation: hero-copy-arrive 0.55s ease backwards; }
+.puppies-banner-copy > h1 { animation: hero-copy-arrive 0.65s 0.08s ease backwards; }
+.puppies-banner-copy > .lede { animation: hero-copy-arrive 0.65s 0.16s ease backwards; }
+.puppies-banner-copy > .shop-banner-count { animation: hero-copy-arrive 0.65s 0.24s ease backwards; }
+
+.puppies-banner-spark {
+  position: absolute;
+  z-index: 1;
+  color: var(--pop-coral);
+  transform-origin: center;
+  animation: wiggle 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.puppies-banner-spark-one { top: 1rem; right: 7.5rem; font-size: 1.6rem; }
+.puppies-banner-spark-two { top: 3.4rem; right: 4.6rem; font-size: 1.1rem; color: #e4b052; animation-delay: 0.7s; animation-duration: 4.1s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .puppies-banner-inner::before,
+  .puppies-banner-copy > *,
+  .puppies-banner-spark { animation: none !important; }
+}

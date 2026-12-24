@@ -30,6 +30,7 @@
       <a href="/stores">Both stores</a>
       <a href="/stores/mayfair">Mayfair</a>
       <a href="/stores/aladanla">Aladanla</a>
+      <a href="/puppies">Puppies for sale</a>
       <a href="/orders">Your orders</a>
     </div>
     <div class="footer-links footer-talk">
@@ -37,6 +38,7 @@
       <p class="footer-note">Email or WhatsApp. We answer both, usually the same day.</p>
       <a href="mailto:{{.Contact.Email}}">{{.Contact.Email}}</a>
       <a href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I need a hand with something for my pet."}}" target="_blank" rel="noopener">WhatsApp {{.Contact.WhatsApp}}</a>
+      <a href="{{waLink "Hi DPK Petstore — I need veterinary services for my pet."}}" target="_blank" rel="noopener">Veterinary services</a>
       <a class="footer-mail-btn" href="{{.Contact.WhatsAppLink}}?text={{urlquery "Hi DPK Petstore — I need a hand with something for my pet."}}" target="_blank" rel="noopener">Chat with us →</a>
     </div>
   </div>
